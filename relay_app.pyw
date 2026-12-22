@@ -4,6 +4,7 @@ from localization import tr as _, load_language, set_language, save_language
 import asyncio, json, logging, os, queue, re, sys, threading, tomllib, webbrowser
 import subprocess
 from ui_helpers import friendly_error, startup_command, make_icon
+from keyboard_shortcuts import install_windows_shortcuts, handle_edit_shortcut
 from credential_store import load_text, save_text, CredentialError, NAME as CREDENTIAL_FILE
 from resilience import supervise
 from pathlib import Path
@@ -32,7 +33,7 @@ class LogHandler(logging.Handler):
 class App:
     def __init__(self, root, demo=False, language='ru'):
         self.demo=demo; self.demo_running=False; self.language=language
-        self.root=root; self.events=queue.Queue(); self.thread=None; self.loop=None; self.task=None
+        self.root=root; install_windows_shortcuts(root); self.events=queue.Queue(); self.thread=None; self.loop=None; self.task=None
         self.kind=None; self.active=None; self.chosen=set(); self.rows=[]; self.dirty=False; self.ready=False; self.closing=False; self.stop_requested=threading.Event()
         self.mode=tk.StringVar(value="only"); self.search=tk.StringVar(); self.state=tk.StringVar(value=_("Остановлен"))
         self.onboarding=tk.StringVar(value=""); self.show_secrets=tk.BooleanVar(value=False); self.startup=tk.BooleanVar(value=False); self.auto_forward=tk.BooleanVar(value=False); self.startup_hint=tk.StringVar(value="")
@@ -41,7 +42,7 @@ class App:
         bridge.CONFIG_LOADER=lambda:load_text(DATA)
         self.load_problem=None
         if not self.demo:self.load_config()
-        root.title("Relay · Telegram × Discord · v0.4" + (" · DEMO" if demo else "")); root.geometry("1040x770"); root.minsize(820,620); root.configure(bg=BG)
+        root.title("Relay · Telegram × Discord · v0.4.1" + (" · DEMO" if demo else "")); root.geometry("1040x770"); root.minsize(820,620); root.configure(bg=BG)
         self.icon=make_icon(root); root.iconphoto(True,self.icon)
         style=ttk.Style(); style.theme_use("clam")
         style.configure("TNotebook",background=BG,borderwidth=0); style.configure("TNotebook.Tab",background=PANEL,foreground=MUTED,padding=(22,12),font=("Segoe UI",11,"bold"))
@@ -151,7 +152,7 @@ class App:
         self.button(storage,_("Очистить сохранённые ключи"),self.clear_credentials).pack(side="left",padx=8)
         self.button(storage,_("Сбросить локальную сессию"),self.forget_local).pack(side="left")
         self.label(settings,_("Ключи шифруются Windows DPAPI; файл Telegram-сессии и база чатов локальны, но не зашифрованы Relay. Не передавай папку данных другим."),fg=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=22)
-        self.label(settings,_("Relay v0.4 · предварительная версия"),fg=BLUE,font=("Segoe UI",12,"bold")).pack(anchor="w",padx=22,pady=(20,4))
+        self.label(settings,_("Relay v0.4.1 · предварительная версия"),fg=BLUE,font=("Segoe UI",12,"bold")).pack(anchor="w",padx=22,pady=(20,4))
         links=self.frame(settings);links.pack(fill="x",padx=22)
         self.button(links,_("GitHub / обновления"),lambda:webbrowser.open("https://github.com/ritretto/relay-desktop/releases")).pack(side="left")
         self.button(links,_("Инструкция"),lambda:webbrowser.open("https://github.com/ritretto/relay-desktop/blob/main/"+("README.md" if self.language=="en" else "README.ru.md"))).pack(side="left",padx=9)
@@ -497,6 +498,12 @@ def main():
             demo.start();assert demo.demo_running and "DEMO" in demo.state.get()
             demo.stop();assert not demo.demo_running
             assert str(demo.start_btn["text"])=="▶  Start"
+            from types import SimpleNamespace
+            probe=tk.Entry(root);probe.insert(0,"example")
+            assert root.bind_class("Entry","<Control-KeyPress>")
+            assert handle_edit_shortcut(SimpleNamespace(widget=probe,keycode=65,keysym="Cyrillic_ef",state=4))=="break"
+            assert probe.selection_present()
+            probe.destroy()
             root.destroy()
         return
     import msvcrt
