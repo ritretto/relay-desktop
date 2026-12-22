@@ -176,7 +176,7 @@ EN = {
   "Сеанс Telegram не совпадает с выбранной учётной записью. Войди в Telegram заново в Relay.": "The Telegram session does not match the selected account. Sign into Telegram again in Relay.",
   "Демо: входящее сообщение условно доставлено.": "Demo: simulated incoming message delivered.",
   "Демо: выбранный чат не пересылается.": "Demo: unselected chat skipped.",
-  "Relay v0.4 · предварительная версия": "Relay v0.4 · preview release"
+  "Relay v0.4.1 · предварительная версия": "Relay v0.4.1 · preview release"
 }
 _LANGUAGE = "ru"
 
