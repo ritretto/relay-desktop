@@ -1,3 +1,4 @@
+from localization import tr as _
 import logging
 import sqlite3
 
@@ -36,7 +37,7 @@ class ReplyStore:
 
 
 class ReplyGateway(discord.Client):
-    def __init__(self, *, owner, channel, account, telegram, store, excluded, allowed=None):
+    def __init__(self, *, owner, channel, account, telegram, store, excluded, allowed=None, status_hook=None):
         intents = discord.Intents.none()
         intents.dm_messages = True
         super().__init__(intents=intents, max_messages=None)
@@ -47,15 +48,23 @@ class ReplyGateway(discord.Client):
         self.store = store
         self.excluded = excluded
         self.allowed = allowed or (lambda _peer: True)
+        self.status_hook = status_hook
 
     async def on_ready(self):
-        LOG.info("Ответы из лички Discord подключены (только текстовые реплаи).")
+        if self.status_hook: self.status_hook(True)
+        LOG.info(_("Ответы из лички Discord подключены (только текстовые реплаи)."))
+
+    async def on_disconnect(self):
+        if self.status_hook: self.status_hook(False)
+
+    async def on_resumed(self):
+        if self.status_hook: self.status_hook(True)
 
     async def feedback(self, msg, emoji):
         try:
             await msg.add_reaction(emoji)
         except Exception:
-            LOG.warning("Не удалось поставить отметку на ответ в Discord.")
+            LOG.warning(_("Не удалось поставить отметку на ответ в Discord."))
 
     async def on_message(self, msg):
         if (msg.guild is not None or msg.channel.id != self.dm
@@ -94,7 +103,7 @@ class ReplyGateway(discord.Client):
                 await self.feedback(msg, "⚠️")
                 return
         except Exception as exc:
-            LOG.warning("Ответ не отправлен: не удалось проверить сообщение Telegram (%s).", type(exc).__name__)
+            LOG.warning(_("Ответ не отправлен: не удалось проверить сообщение Telegram (%s)."), type(exc).__name__)
             await self.feedback(msg, "⚠️")
             return
         try:
@@ -108,8 +117,8 @@ class ReplyGateway(discord.Client):
             if not sent or not getattr(sent, "id", None):
                 raise ValueError("No Telegram message ID")
         except Exception as exc:
-            LOG.warning("Не удалось подтвердить отправку ответа в Telegram (%s).", type(exc).__name__)
+            LOG.warning(_("Не удалось подтвердить отправку ответа в Telegram (%s)."), type(exc).__name__)
             await self.feedback(msg, "⚠️")
             return
-        LOG.info("Ответ доставлен в исходный Telegram-диалог.")
+        LOG.info(_("Ответ доставлен в исходный Telegram-диалог."))
         await self.feedback(msg, "✅")
