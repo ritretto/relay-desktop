@@ -11,3 +11,6 @@ dist/
 
 relay.ico
 *.lock
+credentials.dpapi
+.relay-credentials-*
+release-installer/

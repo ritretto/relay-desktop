@@ -8,6 +8,8 @@ def friendly_error(exc):
     status=getattr(exc,"status",None)
     if status == 401:
         return "Discord отклонил токен бота. Проверь токен в Developer Portal."
+    if getattr(exc,"code",None)==50007:
+        return "Discord не может отправить тебе личное сообщение. Проверь общий сервер с ботом и настройки приватности."
     if status == 403:
         return "Discord запретил доступ. Проверь общий сервер, разрешения и возможность отправлять личные сообщения."
     if status == 429:
@@ -32,12 +34,11 @@ def friendly_error(exc):
         return "Не удалось запустить мост. Проверь сохранённые ключи, вход Telegram и личку Discord."
     return "Операция не выполнена. Проверь параметры подключения и попробуй снова. Код: "+name
 
-def startup_command(executable,script,frozen):
-    if frozen:
-        return subprocess.list2cmdline([str(executable)])
-    p=Path(executable)
-    p=p.with_name("pythonw.exe")
-    return subprocess.list2cmdline([str(p),str(script)])
+def startup_command(executable,script,frozen,auto=False):
+    if frozen:args=[str(executable)]
+    else:args=[str(Path(executable).with_name('pythonw.exe')),str(script)]
+    if auto:args.append('--autostart')
+    return subprocess.list2cmdline(args)
 
 def pixels(size=32):
     """Small branded icon, generated without external assets."""

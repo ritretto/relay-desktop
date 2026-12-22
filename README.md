@@ -8,7 +8,7 @@
 </p>
 <p align="center"><a href="https://github.com/ritretto/relay-desktop/releases">Download for Windows</a> · <a href="README.ru.md">Русская инструкция</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
-Relay is a personal desktop utility for forwarding new Telegram private messages into **your own** Discord bot DM, and replying to the original Telegram sender with Discord's native Reply. It runs locally, without a hosted relay server.
+Relay is a personal desktop utility for forwarding new Telegram private messages into **your own** Discord bot DM, and replying to the original Telegram sender with Discord's native Reply. It runs locally, without a hosted relay server. It retries transient connection failures with a capped backoff; it does not replay history missed while offline.
 
 ![Relay architecture](assets/architecture.svg)
 
@@ -17,13 +17,13 @@ Relay is a personal desktop utility for forwarding new Telegram private messages
 - Native Russian-language Windows GUI: credentials, Telegram login, filter, start/stop and event log.
 - Opt-in chat selection: the initial filter allows no chats. Unselected chats and groups/channels are ignored.
 - Reply routing by the message you answered, not the last person to write. Deselecting a chat also disables its reply route.
-- Local data directory, masked key fields, and short, actionable error messages.
-- Optional opening at Windows login; forwarding still requires a deliberate start.
-- A downloadable executable built and smoke-tested on a clean GitHub-hosted Windows runner.
+- Windows DPAPI-protected API credentials, masked key fields, clear error messages, and local account logout.
+- Optional Windows login launch: automatic forwarding is separate, opt-in, and limited to selected chats.
+- A portable executable and per-user installer built and smoke-tested on a clean GitHub-hosted Windows runner.
 
 ## Getting started
 
-1. In [Releases](https://github.com/ritretto/relay-desktop/releases), download `Relay-Windows.zip`. Extract it and open `Relay.exe`.
+1. In [Releases](https://github.com/ritretto/relay-desktop/releases), download `Relay-Setup-x64.exe` (per-user installer, no admin required), or extract portable `Relay-Windows.zip` and open `Relay.exe`.
 2. Create your Telegram app credentials at [my.telegram.org/apps](https://my.telegram.org/apps).
 3. In the [Discord Developer Portal](https://discord.com/developers/applications), create a bot and add it to a small private server you share with it. Administrator access is not required. Allow DMs from members of that server.
 4. Enable Discord Developer Mode and copy **your own User ID**. Enter your API ID, API Hash, bot token and User ID in Relay. Use the clearly labeled Telegram login button and enter codes only in the local prompt.
@@ -37,7 +37,7 @@ To reply, use the native **Reply** action on a forwarded message. Ordinary text 
 
 - Only new incoming private messages are handled. Groups, channels, your outgoing messages, service accounts, protected and disappearing messages are excluded.
 - Relay may transfer selected text and supported attachments to Discord; use it only on your own accounts, with respect for the other participants' privacy.
-- Credentials and session files are stored locally under `%LOCALAPPDATA%/RelayBridge`, without encryption by Relay. Do not share that folder, upload it to GitHub, or paste credentials into issues.
+- API credentials are protected using Windows DPAPI for the current Windows user. Telegram session and SQLite metadata remain local under `%LOCALAPPDATA%/RelayBridge` and are not encrypted by Relay. Do not share that folder, upload it to GitHub, or paste credentials into issues.
 - The event log contains statuses, not message bodies. Run only one bridge for the same account at a time.
 - Do not use Relay to monitor someone else's account. See [security guidance](SECURITY.md).
 
@@ -55,3 +55,5 @@ python -m venv .venv
 The [Windows workflow](.github/workflows/windows.yml) builds the EXE using PyInstaller, runs the offline smoke test, and packages the release with checksums. The tests use mocked Telegram/Discord events and isolated databases.
 
 The separate [HTML design concept](demo/index.html) uses fictional data and simulated controls only; it is not a screenshot of the Windows program or a live connection.
+
+Before upgrading, stop and close Relay. Your saved configuration remains in the local data directory; save credentials once in v0.3 to migrate encrypted storage. Before uninstalling, log out of Telegram in Relay if you want to revoke the session. Uninstall removes application files, not account data. See the [full acceptance checklist](docs/acceptance.md).

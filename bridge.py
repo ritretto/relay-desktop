@@ -22,9 +22,14 @@ class BridgeError(Exception):
     pass
 
 
+class TransientBridgeError(BridgeError):
+    pass
+
+
 class DiscordError(BridgeError):
     def __init__(self, status, code):
         self.status = status
+        self.code = code
         message = f"Discord HTTP {status} (код {code})."
         if status == 401:
             message += " Проверь токен бота в config.toml."
@@ -55,7 +60,7 @@ class Discord:
                     response = await self.http.post(API + path, json=payload)
             except httpx.TransportError:
                 if attempt == 4:
-                    raise BridgeError("Нет связи с Discord после повторных попыток.") from None
+                    raise TransientBridgeError("Нет связи с Discord после повторных попыток.") from None
                 await asyncio.sleep(2**attempt)
                 continue
             try:
@@ -224,13 +229,13 @@ async def relay(event, discord, excluded, started, remember=None, select_chat=No
 
 
 def parse_config(test):
-    path = ROOT / "config.toml"
-    if not path.exists():
-        raise BridgeError("Скопируй config.example.toml в config.toml и заполни настройки.")
+    loader = globals().get("CONFIG_LOADER")
     try:
-        cfg = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        raise BridgeError("Не удалось прочитать config.toml. Проверь формат и кавычки.") from None
+        path = ROOT / "config.toml"
+        raw = loader() if loader else path.read_text(encoding="utf-8-sig")
+        cfg = tomllib.loads(raw)
+    except Exception:
+        raise BridgeError("Не удалось открыть конфигурацию Relay. Проверь и сохрани ключи в приложении.") from None
     ds = cfg.get("discord", {})
     token, user_id = ds.get("bot_token"), ds.get("user_id")
     if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{20,}", token):

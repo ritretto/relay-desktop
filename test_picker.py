@@ -18,7 +18,7 @@ class RulesTest(unittest.TestCase):
             try:
                 reader.bind(111)
                 reader.catalog(111, [(22, 'А', 'a'), (33, 'Б', 'b')])
-                self.assertTrue(reader.permissions(111, 33))
+                self.assertFalse(reader.permissions(111, 33))
                 writer.save(111, 'only', {22, 888})
                 self.assertTrue(reader.permissions(111, 22))
                 self.assertFalse(reader.permissions(111, 33))

@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio, json, logging, os, queue, re, sys, threading, tomllib, webbrowser
 import subprocess
 from ui_helpers import friendly_error, startup_command, make_icon
+from credential_store import load_text, save_text, CredentialError, NAME as CREDENTIAL_FILE
+from resilience import supervise
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, simpledialog, messagebox
@@ -31,11 +33,12 @@ class App:
         self.root=root; self.events=queue.Queue(); self.thread=None; self.loop=None; self.task=None
         self.kind=None; self.active=None; self.chosen=set(); self.rows=[]; self.dirty=False; self.ready=False; self.closing=False; self.stop_requested=threading.Event()
         self.mode=tk.StringVar(value="only"); self.search=tk.StringVar(); self.state=tk.StringVar(value="Остановлен")
-        self.onboarding=tk.StringVar(value=""); self.show_secrets=tk.BooleanVar(value=False); self.startup=tk.BooleanVar(value=False)
+        self.onboarding=tk.StringVar(value=""); self.show_secrets=tk.BooleanVar(value=False); self.startup=tk.BooleanVar(value=False); self.auto_forward=tk.BooleanVar(value=False)
         self.vars={k:tk.StringVar() for k in ("api_id","api_hash","token","user_id")}
         DATA.mkdir(parents=True, exist_ok=True); bridge.ROOT=DATA
-        self.load_config()
-        root.title("Relay · Telegram × Discord · v0.2"); root.geometry("1040x770"); root.minsize(820,650); root.configure(bg=BG)
+        bridge.CONFIG_LOADER=lambda:load_text(DATA)
+        self.load_problem=None;self.load_config()
+        root.title("Relay · Telegram × Discord · v0.3"); root.geometry("1040x770"); root.minsize(820,650); root.configure(bg=BG)
         self.icon=make_icon(root); root.iconphoto(True,self.icon)
         style=ttk.Style(); style.theme_use("clam")
         style.configure("TNotebook",background=BG,borderwidth=0); style.configure("TNotebook.Tab",background=PANEL,foreground=MUTED,padding=(22,12),font=("Segoe UI",11,"bold"))
@@ -47,6 +50,8 @@ class App:
         for name in ("telethon","discord","httpx","httpcore"): logging.getLogger(name).setLevel(logging.CRITICAL)
         self.render_ui(); self.refresh(); self.update_controls()
         self.root.after(100,self.poll); root.protocol("WM_DELETE_WINDOW",self.close)
+        if self.load_problem:self.append(self.load_problem)
+        if '--autostart' in sys.argv and self.auto_forward.get():root.after(400,self.start_automatically)
     def label(self, p, text=None, **kw):
         return tk.Label(p,text=text,bg=kw.pop("bg",PANEL),fg=kw.pop("fg",INK),font=kw.pop("font",("Segoe UI",11)),**kw)
     def button(self,p,text,cmd,primary=False):
@@ -54,9 +59,10 @@ class App:
     def frame(self,p,bg=PANEL,**kw): return tk.Frame(p,bg=bg,**kw)
     def load_config(self):
         try:
-            cfg=tomllib.loads((DATA/"config.toml").read_text(encoding="utf-8")); tg=cfg["telegram"]; ds=cfg["discord"]
+            cfg=tomllib.loads(load_text(DATA)); tg=cfg["telegram"]; ds=cfg["discord"]
             for k,v in (("api_id",tg["api_id"]),("api_hash",tg["api_hash"]),("token",ds["bot_token"]),("user_id",ds["user_id"])): self.vars[k].set(str(v))
-        except (OSError,ValueError,KeyError,TypeError): pass
+        except FileNotFoundError:pass
+        except (CredentialError,OSError,ValueError,KeyError,TypeError):self.load_problem="Не удалось открыть сохранённые настройки. Введи ключи заново и сохрани их."
     def render_ui(self):
         head=self.frame(self.root,BG); head.pack(fill="x",padx=26,pady=(22,16))
         self.label(head,"⇄  relay.",bg=BG,font=("Segoe UI",26,"bold"),fg=BLUE).pack(side="left")
@@ -74,7 +80,7 @@ class App:
         prefs=self.frame(self.tabs); chats=self.frame(self.tabs); logs=self.frame(self.tabs); settings=self.frame(self.tabs)
         self.tabs.add(prefs,text="Подключение"); self.tabs.add(chats,text="Личные чаты"); self.tabs.add(logs,text="Журнал"); self.tabs.add(settings,text="Настройки")
         self.label(prefs,"Настройка аккаунтов",font=("Segoe UI",16,"bold")).pack(anchor="w",padx=22,pady=(15,3))
-        self.label(prefs,"Шаг 1: внеси собственные ключи. Они сохраняются только на этом ПК.",fg=MUTED).pack(anchor="w",padx=22)
+        self.label(prefs,"Шаг 1: внеси собственные ключи. Windows шифрует сохранённые ключи.",fg=MUTED).pack(anchor="w",padx=22)
         fields=self.frame(prefs); fields.pack(fill="x",padx=22,pady=12); fields.grid_columnconfigure(1,weight=1)
         self.entries=[]
         for i,(name,key,secret) in enumerate([("Telegram API ID","api_id",False),("Telegram API Hash","api_hash",True),("Discord Bot Token","token",True),("Discord User ID","user_id",False)]):
@@ -85,14 +91,16 @@ class App:
         self.button(links,"Telegram API",lambda:webbrowser.open("https://my.telegram.org/apps")).pack(side="left",padx=(0,8))
         self.button(links,"Discord Developer Portal",lambda:webbrowser.open("https://discord.com/developers/applications")).pack(side="left")
         self.save_btn=self.button(links,"Сохранить ключи",self.save); self.save_btn.pack(side="right")
-        self.login_btn=self.button(prefs,"Шаг 2: Войти в Telegram и загрузить чаты",self.login,True); self.login_btn.pack(anchor="w",padx=22,pady=(9,5))
+        authbar=self.frame(prefs);authbar.pack(fill="x",padx=22,pady=(9,5))
+        self.login_btn=self.button(authbar,"Шаг 2: Войти в Telegram и загрузить чаты",self.login,True); self.login_btn.pack(side="left")
+        self.logout_btn=self.button(authbar,"Выйти из Telegram",self.logout);self.logout_btn.pack(side="right")
         tk.Checkbutton(prefs,text="Показать секретные ключи",variable=self.show_secrets,command=self.toggle_secrets,bg=PANEL,fg=MUTED,selectcolor=BG,activebackground=PANEL,activeforeground=INK,font=("Segoe UI",10)).pack(anchor="w",padx=22,pady=2)
         self.label(prefs,"Код входа и пароль 2FA вводятся только в окне Relay. Не передавай никому папку данных.",fg=MUTED,font=("Segoe UI",9),wraplength=740,justify="left").pack(anchor="w",padx=22)
         self.label(chats,"Какие чаты пересылать?",font=("Segoe UI",16,"bold")).pack(anchor="w",padx=22,pady=(15,4))
         line=self.frame(chats); line.pack(fill="x",padx=22)
         for value,text in [("only","Только выбранные"),("all","Все лички")]:
             tk.Radiobutton(line,text=text,value=value,variable=self.mode,command=self.changed,bg=PANEL,fg=INK,selectcolor=BG,activebackground=PANEL,activeforeground=BLUE,font=("Segoe UI",10)).pack(side="left",padx=(0,15))
-        self.button(line,"Обновить",self.refresh).pack(side="right")
+        self.reload_btn=self.button(line,"Синхронизация",self.sync_action);self.reload_btn.pack(side="right")
         search=tk.Entry(chats,textvariable=self.search,bg=BG,fg=INK,insertbackground=INK,relief="flat",font=("Segoe UI",11)); search.pack(fill="x",padx=22,pady=8,ipady=7); self.search.trace_add("write",lambda *_:self.render_rows())
         body=self.frame(chats); body.pack(fill="both",expand=True,padx=22)
         self.tree=ttk.Treeview(body,columns=("check","name","handle"),show="headings",selectmode="browse")
@@ -104,36 +112,60 @@ class App:
         self.logbox=tk.Text(logs,bg=BG,fg="#b9c7e2",font=("Consolas",11),wrap="word",relief="flat",state="disabled"); self.logbox.pack(fill="both",expand=True,padx=22,pady=(0,16))
         self.label(settings,"Параметры приложения",font=("Segoe UI",16,"bold")).pack(anchor="w",padx=22,pady=(15,7))
         tk.Checkbutton(settings,text="Открывать Relay при входе в Windows",variable=self.startup,command=self.save_startup,bg=PANEL,fg=INK,selectcolor=BG,activebackground=PANEL,activeforeground=BLUE,font=("Segoe UI",11)).pack(anchor="w",padx=22,pady=6)
-        self.label(settings,"Автозапуск открывает окно; пересылку нужно включить отдельно.",fg=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=22)
-        self.button(settings,"Открыть папку данных",lambda:os.startfile(str(DATA))).pack(anchor="w",padx=22,pady=15)
-        self.label(settings,"Конфигурация и Telegram-сессия хранятся локально, без шифрования. Не добавляй их в GitHub и не передавай другим.",fg=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=22)
-        self.label(settings,"Relay v0.2 · предварительная версия",fg=BLUE,font=("Segoe UI",12,"bold")).pack(anchor="w",padx=22,pady=(20,4))
-        self.button(settings,"GitHub / обновления",lambda:webbrowser.open("https://github.com/ritretto/relay-desktop/releases")).pack(anchor="w",padx=22)
+        tk.Checkbutton(settings,text="Также автоматически включать выбранные чаты",variable=self.auto_forward,command=self.save_auto_forward,bg=PANEL,fg=INK,selectcolor=BG,activebackground=PANEL,activeforeground=BLUE,font=("Segoe UI",11)).pack(anchor="w",padx=22,pady=(0,6))
+        self.label(settings,"Автоматическая пересылка действует только для сохранённых выбранных чатов; режим «Все лички» всегда запускается вручную.",fg=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=22)
+        storage=self.frame(settings);storage.pack(fill="x",padx=22,pady=15)
+        self.button(storage,"Открыть папку данных",lambda:os.startfile(str(DATA))).pack(side="left")
+        self.button(storage,"Очистить сохранённые ключи",self.clear_credentials).pack(side="left",padx=8)
+        self.label(settings,"Ключи шифруются Windows DPAPI; файл Telegram-сессии и база чатов локальны, но не зашифрованы Relay. Не передавай папку данных другим.",fg=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=22)
+        self.label(settings,"Relay v0.3 · предварительная версия",fg=BLUE,font=("Segoe UI",12,"bold")).pack(anchor="w",padx=22,pady=(20,4))
+        links=self.frame(settings);links.pack(fill="x",padx=22)
+        self.button(links,"GitHub / обновления",lambda:webbrowser.open("https://github.com/ritretto/relay-desktop/releases")).pack(side="left")
+        self.button(links,"Инструкция",lambda:webbrowser.open("https://github.com/ritretto/relay-desktop/blob/main/README.ru.md")).pack(side="left",padx=9)
         self.read_startup()
     def toggle_secrets(self):
         for i in (1,2):self.entries[i].configure(show="" if self.show_secrets.get() else "•")
     def clear_log(self):
         self.logbox.configure(state="normal");self.logbox.delete("1.0","end");self.logbox.configure(state="disabled")
+    def clear_credentials(self):
+        if self.thread or self.active is not None:
+            messagebox.showinfo("Relay","Сначала останови мост и выйди из Telegram.");return
+        if not messagebox.askyesno("Relay","Удалить сохранённые ключи этого приложения? Для следующего запуска их нужно будет ввести заново."):return
+        try:
+            for fname in (CREDENTIAL_FILE,"config.toml"):(DATA/fname).unlink(missing_ok=True)
+            for var in self.vars.values():var.set("")
+            self.auto_forward.set(False);self.save_startup();self.append("Сохранённые ключи удалены.")
+        except OSError:messagebox.showerror("Relay","Не удалось полностью удалить настройки.")
     def read_startup(self):
         if sys.platform!="win32":return
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
-                self.startup.set(bool(winreg.QueryValueEx(k,"RelayDesktop")[0]))
-        except OSError:self.startup.set(False)
+                command=winreg.QueryValueEx(k,"RelayDesktop")[0]
+                self.startup.set(bool(command));self.auto_forward.set("--autostart" in command)
+        except OSError:self.startup.set(False);self.auto_forward.set(False)
     def save_startup(self):
         if sys.platform!="win32":self.startup.set(False);return
         import winreg
         desired=self.startup.get()
+        if not desired:self.auto_forward.set(False)
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Run",0,winreg.KEY_SET_VALUE) as k:
                 if desired:
-                    winreg.SetValueEx(k,"RelayDesktop",0,winreg.REG_SZ,startup_command(sys.executable,Path(__file__),getattr(sys,"frozen",False)))
+                    winreg.SetValueEx(k,"RelayDesktop",0,winreg.REG_SZ,startup_command(sys.executable,Path(__file__),getattr(sys,"frozen",False),self.auto_forward.get()))
                 else:
                     try:winreg.DeleteValue(k,"RelayDesktop")
                     except FileNotFoundError:pass
         except OSError:messagebox.showerror("Relay","Windows не разрешила изменить автозапуск.")
         self.read_startup()
+    def save_auto_forward(self):
+        if self.auto_forward.get():
+            if self.thread or self.active is None or self.dirty or self.mode.get()!='only' or not self.chosen:
+                self.auto_forward.set(False);messagebox.showinfo('Relay','Останови мост, войди в Telegram и сохрани хотя бы один выбранный чат.');return
+            if not messagebox.askyesno('Relay','При входе в Windows Relay автоматически начнёт пересылку сохранённых выбранных чатов. Включить?'):
+                self.auto_forward.set(False);return
+            self.startup.set(True)
+        self.save_startup()
     def append(self,msg):
         import time
         self.logbox.configure(state="normal"); self.logbox.insert("end",time.strftime("%H:%M:%S")+"  "+str(msg)+"\n");
@@ -141,14 +173,17 @@ class App:
         self.logbox.see("end"); self.logbox.configure(state="disabled")
     def save(self, quiet=False):
         try:
-            val=config_text(*[self.vars[k].get().strip() for k in ("api_id","api_hash","token","user_id")]); temp=DATA/"config.tmp";temp.write_text(val,encoding="utf-8");temp.replace(DATA/"config.toml")
-            if not quiet: messagebox.showinfo("Relay","Ключи сохранены локально.")
+            val=config_text(*[self.vars[k].get().strip() for k in ("api_id","api_hash","token","user_id")]); legacy=save_text(DATA,val)
+            if legacy:messagebox.showwarning("Relay","Ключи зашифрованы, но старый открытый config.toml не удалось удалить из папки данных.")
+            if not quiet: messagebox.showinfo("Relay","Ключи сохранены и зашифрованы Windows.")
             return True
-        except (ValueError,OSError) as exc: messagebox.showerror("Relay",str(exc) if isinstance(exc,ValueError) else "Не удалось сохранить локальные настройки.");return False
+        except (ValueError,OSError,CredentialError) as exc: messagebox.showerror("Relay",str(exc) if isinstance(exc,ValueError) else "Не удалось зашифровать и сохранить настройки Windows.");return False
     def update_controls(self):
         busy=self.thread is not None
-        for w in [self.start_btn,self.test_btn,self.login_btn,self.save_btn,*self.entries]: w.configure(state="disabled" if busy else "normal")
-        self.stop_btn.configure(state="normal" if busy and self.kind=="bridge" else "disabled")
+        for w in [self.start_btn,self.test_btn,self.login_btn,self.logout_btn,self.save_btn,*self.entries]: w.configure(state="disabled" if busy else "normal")
+        self.stop_btn.configure(state="normal" if busy and self.kind in ("bridge","login","test") else "disabled")
+        self.stop_btn.configure(text="■  Остановить" if self.kind=="bridge" else "■  Отменить")
+        self.logout_btn.configure(state="normal" if not busy and self.active is not None else "disabled")
         self.apply_btn.configure(state="normal" if self.active is not None else "disabled")
         self.start_btn.configure(state="normal" if not busy and self.active is not None else "disabled")
         if self.active is None:self.onboarding.set("1. Сохрани ключи  ·  2. Войди в Telegram  ·  3. Выбери чаты")
@@ -156,61 +191,85 @@ class App:
         else:self.onboarding.set("Готово к запуску · "+("все лички" if self.mode.get()=="all" else str(len(self.chosen))+" выбранных чатов"))
     def run(self,kind,func):
         if self.thread is not None:return
-        self.kind=kind; self.ready=False; self.stop_requested.clear(); self.state.set({"bridge":"Подключение...","login":"Вход в Telegram...","test":"Проверка Discord..."}[kind])
+        self.kind=kind; self.ready=False; self.stop_requested.clear(); self.state.set({"bridge":"Подключение...","login":"Вход в Telegram...","test":"Проверка Discord...","logout":"Выход из Telegram..."}[kind])
         def worker():
             loop=asyncio.new_event_loop(); asyncio.set_event_loop(loop); self.loop=loop
-            error=None
+            error=None;cancelled=False
             try:
                 self.task=loop.create_task(func())
                 if self.stop_requested.is_set():self.task.cancel()
                 loop.run_until_complete(self.task)
-            except asyncio.CancelledError:pass
+            except asyncio.CancelledError:cancelled=True
             except Exception as exc:error=friendly_error(exc)
             finally:
                 pending=asyncio.all_tasks(loop)
                 for task in pending:task.cancel()
                 if pending:loop.run_until_complete(asyncio.gather(*pending,return_exceptions=True))
                 loop.close();self.task=None;self.loop=None
-                self.events.put(("done",kind,error))
+                self.events.put(("done",kind,error,cancelled))
         self.thread=threading.Thread(target=worker,daemon=True);self.thread.start();self.update_controls()
     async def prompt(self,title,text,secret=False):
         event=threading.Event();result=[]
         self.events.put(("prompt",title,text,secret,event,result))
-        await asyncio.to_thread(event.wait)
+        while not event.is_set():await asyncio.sleep(.08)
         if not result or result[0] is None:raise asyncio.CancelledError
         return result[0].strip()
     async def login_flow(self):
         _,_,tg=bridge.parse_config(False)
-        client=TelegramClient(str(DATA/"telegram"),tg["api_id"],tg["api_hash"])
+        client=TelegramClient(str(DATA/"telegram"),tg["api_id"],tg["api_hash"],timeout=15,connection_retries=2,request_retries=2,flood_sleep_threshold=0)
         rules=None
         try:
-            await client.connect()
-            if not await client.is_user_authorized():
+            await asyncio.wait_for(client.connect(),timeout=45)
+            if not await asyncio.wait_for(client.is_user_authorized(),timeout=30):
                 phone=await self.prompt("Telegram","Номер телефона в международном формате")
-                challenge=await client.send_code_request(phone)
+                challenge=await asyncio.wait_for(client.send_code_request(phone),timeout=40)
                 code=await self.prompt("Telegram","Код из Telegram. Не отправляй его никому.",True)
-                try:await client.sign_in(phone=phone,code=code,phone_code_hash=challenge.phone_code_hash)
+                try:await asyncio.wait_for(client.sign_in(phone=phone,code=code,phone_code_hash=challenge.phone_code_hash),timeout=40)
                 except errors.SessionPasswordNeededError:
                     password=await self.prompt("Telegram","Пароль двухэтапной проверки",True)
-                    await client.sign_in(password=password)
-            me=await client.get_me()
+                    await asyncio.wait_for(client.sign_in(password=password),timeout=40)
+            me=await asyncio.wait_for(client.get_me(),timeout=30)
             if me is None:raise RuntimeError("Not authorized")
             account=me.id; rules=ChatRules(DATA/"chat-selection.sqlite3")
             rules.bind(account)
             # Newly connected account starts with zero selected contacts.
             if not rules.db.execute("SELECT 1 FROM modes WHERE account=?",(account,)).fetchone():rules.save(account,"only",set())
             rows=[]
-            async for d in client.iter_dialogs(ignore_migrated=True):
-                if d.is_user and type(d.id) is int and d.id>0 and d.id!=account and d.id not in bridge.SERVICE_CHATS and not getattr(d.entity,"deleted",False):
-                    rows.append((d.id,bridge.label(d.entity,"Chat"),bridge.compact(getattr(d.entity,"username",None))))
+            async with asyncio.timeout(120):
+                async for d in client.iter_dialogs(ignore_migrated=True):
+                    if d.is_user and type(d.id) is int and d.id>0 and d.id!=account and d.id not in bridge.SERVICE_CHATS and not getattr(d.entity,"deleted",False):
+                        rows.append((d.id,bridge.label(d.entity,"Chat"),bridge.compact(getattr(d.entity,"username",None))))
+                    if len(rows)>=50:rules.catalog(account,rows);rows.clear()
             rules.catalog(account,rows);self.events.put(("log","Telegram: список личек обновлён."))
         finally:
             if rules:rules.close()
             await client.disconnect()
     def login(self):
         if self.save(True):self.run("login",self.login_flow)
-    def start(self):
-        if not self.save(True):return
+    def sync_action(self):
+        if self.thread:self.refresh()
+        elif self.active is not None:self.login()
+        else:messagebox.showinfo("Relay","Сначала войди в Telegram на вкладке «Подключение».")
+    def logout(self):
+        if not messagebox.askyesno("Relay","Завершить сеанс Telegram только у этого приложения и очистить локальный список чатов?"):return
+        if self.save(True):self.run("logout",self.logout_flow)
+    async def logout_flow(self):
+        _,_,tg=bridge.parse_config(False)
+        client=TelegramClient(str(DATA/"telegram"),tg["api_id"],tg["api_hash"],timeout=15,connection_retries=1,flood_sleep_threshold=0)
+        try:
+            await asyncio.wait_for(client.connect(),timeout=40)
+            if await client.is_user_authorized() and not await asyncio.wait_for(client.log_out(),timeout=40):
+                raise RuntimeError("Logout not confirmed")
+        finally:await client.disconnect()
+        for fname in ("telegram.session","telegram.session-journal","telegram.session-wal","telegram.session-shm","chat-selection.sqlite3","reply-routes.sqlite3"):
+            (DATA/fname).unlink(missing_ok=True)
+        self.events.put(("log","Локальная сессия и список чатов очищены."))
+    def start_automatically(self):
+        if self.active is None or self.mode.get()!="only" or not self.chosen or not (DATA/CREDENTIAL_FILE).exists():
+            self.append("Автозапуск пропущен: нет сохранённых выбранных чатов или защищённых ключей.");return
+        self.start(auto=True)
+    def start(self,auto=False):
+        if not auto and not self.save(True):return
         if not (DATA/"telegram.session").exists() or self.active is None:
             messagebox.showinfo("Relay","Сначала войди в Telegram и выбери чаты.");return
         if self.dirty:
@@ -219,7 +278,7 @@ class App:
         if self.mode.get()=="only" and not self.chosen:
             self.tabs.select(1);messagebox.showinfo("Relay","Выбери хотя бы одну личку и сохрани фильтр.");return
         bridge.READY_HOOK=lambda:self.events.put(("ready",))
-        self.run("bridge",lambda:bridge.main(False))
+        self.run("bridge",lambda:supervise(lambda:bridge.main(False),self.stop_requested.is_set,lambda delay:self.events.put(("reconnect",delay))))
     def stop(self):
         self.stop_requested.set();self.state.set("Остановка...")
         if self.loop and self.task:
@@ -272,16 +331,20 @@ class App:
                 kind,*data=self.events.get_nowait()
                 if kind=="prompt":
                     title,text,secret,event,result=data
-                    try:result.append(simpledialog.askstring(title,text,show="*" if secret else None,parent=self.root))
+                    try:result.append(None if self.stop_requested.is_set() else simpledialog.askstring(title,text,show="*" if secret else None,parent=self.root))
                     finally:event.set()
                 elif kind=="log":self.append(data[0])
                 elif kind=="ready":self.ready=True;self.state.set("Мост работает")
+                elif kind=="reconnect":self.ready=False;self.state.set("Переподключение");self.append("Связь прервана. Повторное подключение через "+str(data[0])+" сек.")
                 elif kind=="done":
-                    name,error=data
+                    name,error,cancelled=data
                     self.thread=None;self.kind=None;self.ready=False;self.state.set("Ошибка" if error else "Остановлен");self.update_controls()
                     if error:self.append("Операция не выполнена: "+error);messagebox.showerror("Relay",error)
-                    if name=="login" and not error:self.refresh();self.tabs.select(1)
-                    if name=="test" and not error:messagebox.showinfo("Relay","Тестовое сообщение отправлено. Проверь личку Discord.")
+                    if name in ("login","logout"):
+                        self.refresh();self.tabs.select(1 if name=="login" and not error else 0)
+                    if name=="logout" and not error and not cancelled:
+                        self.auto_forward.set(False);self.save_startup()
+                    if name=="test" and not error and not cancelled:messagebox.showinfo("Relay","Тестовое сообщение отправлено. Проверь личку Discord.")
                     if self.closing:self.root.destroy();return
         except queue.Empty:pass
         self.root.after(100,self.poll)

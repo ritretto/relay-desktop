@@ -2,7 +2,7 @@ name: Windows build
 on:
   workflow_dispatch:
   push:
-    branches: [main, polish-v0.2]
+    branches: [main, quality-v0.3]
 permissions:
   contents: read
 jobs:
@@ -21,12 +21,30 @@ jobs:
           $process = Start-Process -FilePath dist/Relay.exe -ArgumentList '--self-test' -Wait -PassThru
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           Compress-Archive -LiteralPath @('dist/Relay.exe','README.ru.md') -DestinationPath Relay-Windows.zip
-          Get-FileHash -Path Relay-Windows.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  Relay-Windows.zip" } | Set-Content -Encoding ascii SHA256SUMS.txt
+      - name: Build and smoke-test the installer
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc installer/Relay.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item release-installer/Relay-Setup-x64.exe Relay-Setup-x64.exe
+          $location = Join-Path $env:RUNNER_TEMP "relay-install-test"
+          $setup = Start-Process -FilePath ./Relay-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$location`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { exit $setup.ExitCode }
+          $app = Start-Process -FilePath (Join-Path $location "Relay.exe") -ArgumentList "--self-test" -Wait -PassThru
+          if ($app.ExitCode -ne 0) { exit $app.ExitCode }
+          $uninstall = Start-Process -FilePath (Join-Path $location "unins000.exe") -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { exit $uninstall.ExitCode }
+          if (Test-Path (Join-Path $location "Relay.exe")) { throw "Uninstall left program executable" }
+      - name: Package checksums
+        run: |
+          Get-FileHash -Path Relay-Windows.zip,Relay-Setup-x64.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content -Encoding ascii SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Relay-Windows
           path: |
             Relay-Windows.zip
+            Relay-Setup-x64.exe
             SHA256SUMS.txt
   release:
     needs: build
@@ -41,7 +59,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.2.0 --repo "$env:GITHUB_REPOSITORY" *> $null
+          gh release view v0.3.0 --repo "$env:GITHUB_REPOSITORY" *> $null
           if ($LASTEXITCODE -eq 0) { Write-Host "Preview already published"; exit 0 }
-          gh release create v0.2.0 Relay-Windows.zip SHA256SUMS.txt --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --title "Relay v0.2.0 - Windows preview" --notes "Download and extract Relay-Windows.zip, then open Relay.exe. No Python or terminal required. Unsigned preview build; verify the checksum. Automated tests and offline executable self-test passed; live Telegram/Discord accounts have not been tested with this GUI."
+          gh release create v0.3.0 Relay-Windows.zip Relay-Setup-x64.exe SHA256SUMS.txt --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --title "Relay v0.3.0 - Windows preview" --notes "Install via Relay-Setup-x64.exe or extract Relay-Windows.zip and open Relay.exe. No Python or terminal required. Unsigned preview build; verify the checksum. Automated tests and offline executable self-test passed; live Telegram/Discord accounts have not been tested with this GUI."
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

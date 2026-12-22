@@ -24,7 +24,7 @@ class DesktopTests(unittest.TestCase):
     def test_gui_initializes_without_account(self):
         with tempfile.TemporaryDirectory() as d:
             namespace=MODULE["App"].__init__.__globals__
-            prior=bridge.ROOT
+            prior=bridge.ROOT; prior_loader=getattr(bridge,'CONFIG_LOADER',None)
             with patch.dict(namespace,{"DATA":pathlib.Path(d)}):
                 root=tk.Tk();root.withdraw()
                 try:
@@ -35,6 +35,6 @@ class DesktopTests(unittest.TestCase):
                     self.assertEqual(app.state.get(),"Остановлен")
                     self.assertEqual(str(app.stop_btn["state"]),"disabled")
                 finally:
-                    root.destroy();bridge.ROOT=prior
+                    root.destroy();bridge.ROOT=prior;bridge.CONFIG_LOADER=prior_loader
 if __name__=="__main__":unittest.main()
 

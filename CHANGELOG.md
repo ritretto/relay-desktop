@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — Windows preview
+- Per-user Windows installer plus portable ZIP, install/launch/uninstall CI smoke checks.
+- Current-user DPAPI credential encryption and verified migration from previous plaintext configuration.
+- Safe local account logout and credential reset, explicit selected-only automatic forwarding opt-in.
+- Reconnect supervisor for transient failures, cancelable setup, and simulated first-login tests.
+- Default-deny forwarding configuration and stronger release acceptance checklist.
+- Live integration still needs owner-side validation.
+
 ## 0.2.0 — Windows preview
 - Clearer setup hints, masked key visibility toggle, improved errors and status log.
 - Settings tab for opening Relay at Windows login and locating local data.

@@ -30,7 +30,7 @@ class ChatRules:
                                 ((account, peer, name, username) for peer, name, username in rows))
 
     def permissions(self, account, peer):
-        row = self.db.execute("""SELECT COALESCE((SELECT mode FROM modes WHERE account=?),'all'),
+        row = self.db.execute("""SELECT COALESCE((SELECT mode FROM modes WHERE account=?),'only'),
             EXISTS(SELECT 1 FROM selected WHERE account=? AND peer=?)""", (account, account, peer)).fetchone()
         return row[0] == "all" or (row[0] == "only" and bool(row[1]))
 
@@ -40,7 +40,7 @@ class ChatRules:
             mode = self.db.execute("SELECT mode FROM modes WHERE account=?", (account,)).fetchone()
             chosen = {row[0] for row in self.db.execute("SELECT peer FROM selected WHERE account=?", (account,))}
             rows = list(self.db.execute("SELECT peer,name,username FROM chats WHERE account=?", (account,)))
-            return (mode[0] if mode else "all", chosen, sorted(rows, key=lambda r: (r[1].casefold(), r[0])))
+            return (mode[0] if mode else "only", chosen, sorted(rows, key=lambda r: (r[1].casefold(), r[0])))
         finally:
             self.db.rollback()
 
