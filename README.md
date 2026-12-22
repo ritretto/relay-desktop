@@ -14,12 +14,16 @@ Relay is a personal desktop utility for forwarding new Telegram private messages
 
 ## Features
 
-- Native Russian-language Windows GUI: credentials, Telegram login, filter, start/stop and event log.
+- Native Russian/English Windows GUI: credentials, Telegram login, filter, start/stop and event log.
 - Opt-in chat selection: the initial filter allows no chats. Unselected chats and groups/channels are ignored.
 - Reply routing by the message you answered, not the last person to write. Deselecting a chat also disables its reply route.
 - Windows DPAPI-protected API credentials, masked key fields, clear error messages, and local account logout.
 - Optional Windows login launch: automatic forwarding is separate, opt-in, and limited to selected chats.
 - A portable executable and per-user installer built and smoke-tested on a clean GitHub-hosted Windows runner.
+
+## Try without an account
+
+Click **Offline demo** in the real Windows app (or the installer’s Relay offline demo Start menu entry). It opens a separate temporary workspace of fictional chats and simulated events. No login, network forwarding, or changes to your real settings. To switch the live interface to English, choose **English** in Settings and restart. Both manuals are included in downloads.
 
 ## Getting started
 
