@@ -1,3 +1,4 @@
+from localization import tr as _
 import argparse
 import asyncio
 import hashlib
@@ -26,6 +27,10 @@ class TelegramNotAuthorized(BridgeError):
     pass
 
 
+class TelegramAccountMismatch(BridgeError):
+    pass
+
+
 class TransientBridgeError(BridgeError):
     pass
 
@@ -35,13 +40,13 @@ class DiscordError(BridgeError):
         self.status = status
         self.code = code if type(code) is int else None
         code = self.code if self.code is not None else '?'
-        message = f"Discord HTTP {status} (код {code})."
+        message = _("Discord HTTP {status} (код {code}).").format(status=status, code=code)
         if status == 401:
-            message += " Проверь токен бота в config.toml."
+            message += _(" Проверь токен бота в config.toml.")
         if code == 50007:
-            message += " Проверь общий сервер с ботом и разрешение на личные сообщения."
+            message += _(" Проверь общий сервер с ботом и разрешение на личные сообщения.")
         if status == 413:
-            message += " Вложение превышает лимит Discord."
+            message += _(" Вложение превышает лимит Discord.")
         super().__init__(message)
 
 
@@ -65,7 +70,7 @@ class Discord:
                     response = await self.http.post(API + path, json=payload)
             except httpx.TransportError:
                 if attempt == 4:
-                    raise TransientBridgeError("Нет связи с Discord после повторных попыток.") from None
+                    raise TransientBridgeError(_("Нет связи с Discord после повторных попыток.")) from None
                 await asyncio.sleep(2**attempt)
                 continue
             try:
@@ -93,14 +98,14 @@ class Discord:
         result = await self.post("/users/@me/channels", {"recipient_id": self.user_id})
         recipients = [str(x.get("id")) for x in result.get("recipients", [])]
         if result.get("type") != 1 or recipients != [self.user_id]:
-            raise BridgeError("Не удалось подтвердить личку нужного получателя. Ничего не отправлено.")
+            raise BridgeError(_("Не удалось подтвердить личку нужного получателя. Ничего не отправлено."))
         self.channel_id = str(result.get("id", ""))
         if not self.channel_id.isdecimal():
-            raise BridgeError("Discord не вернул ID личного чата.")
+            raise BridgeError(_("Discord не вернул ID личного чата."))
 
     async def send(self, content, key, attachment=None):
         if not self.channel_id:
-            raise BridgeError("Личный чат Discord не подтверждён.")
+            raise BridgeError(_("Личный чат Discord не подтверждён."))
         nonce = hashlib.sha256(key.encode()).hexdigest()[:24]
         payload = {
             "content": content,
@@ -181,7 +186,7 @@ async def relay(event, discord, excluded, started, remember=None, select_chat=No
         sender = await event.get_sender()
     except Exception:
         sender = None
-    sender_name = label(sender, label(chat, "Неизвестный отправитель"))
+    sender_name = label(sender, label(chat, _("Неизвестный отправитель")))
     header = "Telegram · " + markdown_safe(sender_name)
     text = event.raw_text or ""
     media_note = ""
@@ -190,7 +195,7 @@ async def relay(event, discord, excluded, started, remember=None, select_chat=No
     if file:
         size = getattr(file, "size", None)
         if size is None or size > MAX_FILE:
-            media_note = "[Вложение не переслано: неизвестный размер или больше 8 МиБ.]"
+            media_note = _("[Вложение не переслано: неизвестный размер или больше 8 МиБ.]")
         else:
             try:
                 data = await asyncio.wait_for(event.download_media(file=bytes), timeout=60)
@@ -198,9 +203,9 @@ async def relay(event, discord, excluded, started, remember=None, select_chat=No
                     raise ValueError
                 attachment = (attachment_name(file, event.message.id), data)
             except Exception:
-                media_note = "[Не удалось скачать вложение. Оно осталось в Telegram.]"
+                media_note = _("[Не удалось скачать вложение. Оно осталось в Telegram.]")
     elif event.message.media and type(event.message.media).__name__ not in ("MessageMediaWebPage", "MessageMediaEmpty"):
-        media_note = "[Открой оригинал в Telegram: этот тип вложения не поддерживается.]"
+        media_note = _("[Открой оригинал в Telegram: этот тип вложения не поддерживается.]")
     body = "\n".join(s for s in (header, text, media_note) if s)
     key = f"{event.chat_id}:{event.message.id}"
     parts = list(chunks(body))
@@ -215,7 +220,7 @@ async def relay(event, discord, excluded, started, remember=None, select_chat=No
                 try:
                     remember(message_id, event.chat_id, event.message.id)
                 except Exception as exc:
-                    LOG.warning("Переслано без возможности ответа (%s).", type(exc).__name__)
+                    LOG.warning(_("Переслано без возможности ответа (%s)."), type(exc).__name__)
 
     for index, part in enumerate(parts):
         if select_chat is not None and not select_chat(event.chat_id, chat):
@@ -225,11 +230,11 @@ async def relay(event, discord, excluded, started, remember=None, select_chat=No
         if select_chat is not None and not select_chat(event.chat_id, chat):
             return False
         try:
-            await deliver("Вложение из Telegram", "file", attachment)
+            await deliver(_("Вложение из Telegram"), "file", attachment)
         except DiscordError as exc:
             if exc.status not in (400, 413):
                 raise
-            await deliver("[Discord не принял файл. Он остался в Telegram.]", "fallback")
+            await deliver(_("[Discord не принял файл. Он остался в Telegram.]"), "fallback")
     return True
 
 
@@ -240,24 +245,30 @@ def parse_config(test):
         raw = loader() if loader else path.read_text(encoding="utf-8-sig")
         cfg = tomllib.loads(raw)
     except Exception:
-        raise BridgeError("Не удалось открыть конфигурацию Relay. Проверь и сохрани ключи в приложении.") from None
+        raise BridgeError(_("Не удалось открыть конфигурацию Relay. Проверь и сохрани ключи в приложении.")) from None
     ds = cfg.get("discord", {})
     token, user_id = ds.get("bot_token"), ds.get("user_id")
     if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{20,}", token):
-        raise BridgeError("Укажи токен Discord-бота в config.toml.")
+        raise BridgeError(_("Укажи токен Discord-бота в config.toml."))
     if not isinstance(user_id, str) or not re.fullmatch(r"[0-9]{16,22}", user_id):
-        raise BridgeError("Укажи ID своего пользователя Discord цифрами в кавычках.")
+        raise BridgeError(_("Укажи ID своего пользователя Discord цифрами в кавычках."))
     tg = cfg.get("telegram", {})
     if not test:
         if type(tg.get("api_id")) is not int or tg["api_id"] <= 0 or not re.fullmatch(
             r"[0-9a-fA-F]{32}", str(tg.get("api_hash", ""))
         ):
-            raise BridgeError("Укажи свой Telegram api_id и api_hash в config.toml.")
+            raise BridgeError(_("Укажи свой Telegram api_id и api_hash в config.toml."))
         if not isinstance(tg.get("skip_chats", []), list) or any(
             type(i) is not int for i in tg.get("skip_chats", [])
         ):
-            raise BridgeError("skip_chats должен быть списком числовых ID.")
+            raise BridgeError(_("skip_chats должен быть списком числовых ID."))
     return token, user_id, tg
+
+
+def verify_account(rules, account):
+    expected = rules.active()
+    if expected is not None and expected != account:
+        raise TelegramAccountMismatch(_("Сеанс Telegram не совпадает с выбранной учётной записью. Войди в Telegram заново в Relay."))
 
 
 async def main(test):
@@ -266,8 +277,8 @@ async def main(test):
         discord = Discord(http, user_id)
         await discord.open_dm()
         if test:
-            await discord.send("Тест: пересылка Telegram → Discord настроена на эту личку.", f"test:{datetime.now(timezone.utc).isoformat()}")
-            LOG.info("Тест отправлен. Проверь личку Discord.")
+            await discord.send(_("Тест: пересылка Telegram → Discord настроена на эту личку."), f"test:{datetime.now(timezone.utc).isoformat()}")
+            LOG.info(_("Тест отправлен. Проверь личку Discord."))
             return
 
         from telethon import TelegramClient, events
@@ -285,7 +296,7 @@ async def main(test):
         seen = {}
 
         def row(peer, entity):
-            return (peer, label(entity, f"Чат {peer}"),
+            return (peer, label(entity, _("Чат {peer}").format(peer=peer)),
                     compact(getattr(entity, "username", None)))
 
         def select_chat(peer, entity):
@@ -313,19 +324,19 @@ async def main(test):
                             batch.clear()
                 if batch:
                     rules.catalog(account, batch)
-                LOG.info("Список личных чатов для окна выбора обновлён.")
+                LOG.info(_("Список личных чатов для окна выбора обновлён."))
             except Exception as exc:
-                LOG.warning("Не удалось полностью обновить список личек (%s). Новые лички добавятся при получении сообщений.", type(exc).__name__)
+                LOG.warning(_("Не удалось полностью обновить список личек (%s). Новые лички добавятся при получении сообщений."), type(exc).__name__)
 
         @client.on(events.NewMessage(incoming=True, func=lambda event: event.is_private))
         async def on_message(event):
             try:
                 if await relay(event, discord, excluded, started, remember, select_chat):
-                    LOG.info("Входящее сообщение доставлено в Discord.")
+                    LOG.info(_("Входящее сообщение доставлено в Discord."))
             except BridgeError as exc:
-                LOG.warning("Не доставлено: %s", exc)
+                LOG.warning(_("Не доставлено: %s"), exc)
             except Exception as exc:
-                LOG.warning("Сообщение не обработано (%s).", type(exc).__name__)
+                LOG.warning(_("Сообщение не обработано (%s)."), type(exc).__name__)
 
         try:
             await client.connect()
@@ -333,6 +344,7 @@ async def main(test):
                 raise TelegramNotAuthorized('Please sign into Telegram in Relay first.')
             rules = ChatRules(ROOT / "chat-selection.sqlite3")
             account = (await client.get_me()).id
+            verify_account(rules, account)
             rules.bind(account)
             if not rules.db.execute('SELECT 1 FROM modes WHERE account=?',(account,)).fetchone():
                 rules.save(account,'only',set())
@@ -340,13 +352,14 @@ async def main(test):
             if hook:
                 hook()
             sync_job = asyncio.create_task(sync_chats())
-            LOG.info("Пересылка из личных чатов запущена. Для остановки нажми Ctrl+C.")
+            LOG.info(_("Пересылка из личных чатов запущена. Для остановки нажми Ctrl+C."))
             try:
                 from reply_bridge import ReplyGateway, ReplyStore
                 store = ReplyStore(ROOT / "reply-routes.sqlite3")
                 gateway = ReplyGateway(owner=user_id, channel=discord.channel_id,
                                        account=account, telegram=client, store=store, excluded=excluded,
-                                       allowed=lambda peer: rules.permissions(account, peer))
+                                       allowed=lambda peer: rules.permissions(account, peer),
+                                       status_hook=globals().get("REPLY_HOOK"))
 
                 def remember(discord_id, peer, original):
                     if type(peer) is int and peer > 0 and peer not in excluded:
@@ -356,11 +369,13 @@ async def main(test):
                     try:
                         await gateway.start(token, reconnect=True)
                     except Exception as exc:
-                        LOG.warning("Ответы Discord недоступны (%s); пересылка продолжает работать.", type(exc).__name__)
+                        if globals().get("REPLY_HOOK"): globals()["REPLY_HOOK"](False)
+                        LOG.warning(_("Ответы Discord недоступны (%s); пересылка продолжает работать."), type(exc).__name__)
 
                 job = asyncio.create_task(listen())
             except Exception as exc:
-                LOG.warning("Ответы Discord не запущены (%s); пересылка продолжает работать.", type(exc).__name__)
+                if globals().get("REPLY_HOOK"): globals()["REPLY_HOOK"](False)
+                LOG.warning(_("Ответы Discord не запущены (%s); пересылка продолжает работать."), type(exc).__name__)
             await client.run_until_disconnected()
         finally:
             try:
@@ -381,8 +396,8 @@ async def main(test):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Пересылка новых сообщений из личных чатов Telegram в личку Discord.")
-    parser.add_argument("--test-discord", action="store_true", help="Один тест в Discord без входа в Telegram")
+    parser = argparse.ArgumentParser(description=_("Пересылка новых сообщений из личных чатов Telegram в личку Discord."))
+    parser.add_argument("--test-discord", action="store_true", help=_("Один тест в Discord без входа в Telegram"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
     LOG.setLevel(logging.INFO)
@@ -391,10 +406,10 @@ if __name__ == "__main__":
     try:
         asyncio.run(main(args.test_discord))
     except KeyboardInterrupt:
-        LOG.info("Остановлено.")
+        LOG.info(_("Остановлено."))
     except BridgeError as exc:
         LOG.error("%s", exc)
         raise SystemExit(1) from None
     except Exception as exc:
-        LOG.error("Не удалось запустить (%s). Проверь настройки, вход и соединение.", type(exc).__name__)
+        LOG.error(_("Не удалось запустить (%s). Проверь настройки, вход и соединение."), type(exc).__name__)
         raise SystemExit(1) from None
