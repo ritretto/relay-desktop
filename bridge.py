@@ -208,8 +208,12 @@ async def relay(event, discord, excluded, started, remember=None, select_chat=No
                     LOG.warning("Переслано без возможности ответа (%s).", type(exc).__name__)
 
     for index, part in enumerate(parts):
+        if select_chat is not None and not select_chat(event.chat_id, chat):
+            return False
         await deliver(part, str(index))
     if attachment:
+        if select_chat is not None and not select_chat(event.chat_id, chat):
+            return False
         try:
             await deliver("Вложение из Telegram", "file", attachment)
         except DiscordError as exc:
@@ -306,7 +310,8 @@ async def main(test):
         @client.on(events.NewMessage(incoming=True, func=lambda event: event.is_private))
         async def on_message(event):
             try:
-                await relay(event, discord, excluded, started, remember, select_chat)
+                if await relay(event, discord, excluded, started, remember, select_chat):
+                    LOG.info("Входящее сообщение доставлено в Discord.")
             except BridgeError as exc:
                 LOG.warning("Не доставлено: %s", exc)
             except Exception as exc:
@@ -330,7 +335,8 @@ async def main(test):
                 from reply_bridge import ReplyGateway, ReplyStore
                 store = ReplyStore(ROOT / "reply-routes.sqlite3")
                 gateway = ReplyGateway(owner=user_id, channel=discord.channel_id,
-                                       account=account, telegram=client, store=store, excluded=excluded)
+                                       account=account, telegram=client, store=store, excluded=excluded,
+                                       allowed=lambda peer: rules.permissions(account, peer))
 
                 def remember(discord_id, peer, original):
                     if type(peer) is int and peer > 0 and peer not in excluded:

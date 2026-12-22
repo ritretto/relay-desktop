@@ -36,7 +36,7 @@ class ReplyStore:
 
 
 class ReplyGateway(discord.Client):
-    def __init__(self, *, owner, channel, account, telegram, store, excluded):
+    def __init__(self, *, owner, channel, account, telegram, store, excluded, allowed=None):
         intents = discord.Intents.none()
         intents.dm_messages = True
         super().__init__(intents=intents, max_messages=None)
@@ -46,6 +46,7 @@ class ReplyGateway(discord.Client):
         self.tg = telegram
         self.store = store
         self.excluded = excluded
+        self.allowed = allowed or (lambda _peer: True)
 
     async def on_ready(self):
         LOG.info("Ответы из лички Discord подключены (только текстовые реплаи).")
@@ -75,7 +76,7 @@ class ReplyGateway(discord.Client):
                 await self.feedback(msg, "⚠️")
                 return
             peer_id, original_id = route
-            if peer_id <= 0 or peer_id == self.account or peer_id in self.excluded:
+            if peer_id <= 0 or peer_id == self.account or peer_id in self.excluded or not self.allowed(peer_id):
                 await self.feedback(msg, "⚠️")
                 return
             if not self.store.claim(self.dm, msg.id):
@@ -97,6 +98,10 @@ class ReplyGateway(discord.Client):
             await self.feedback(msg, "⚠️")
             return
         try:
+            # Re-check after asynchronous validation: a deselected chat must not receive a reply.
+            if not self.allowed(peer_id):
+                await self.feedback(msg, "⚠️")
+                return
             # A Discord reply is the user's send action. Never retry it as a new send.
             sent = await self.tg.send_message(peer, msg.content, reply_to=original_id,
                                               parse_mode=None, link_preview=False)
@@ -106,4 +111,5 @@ class ReplyGateway(discord.Client):
             LOG.warning("Не удалось подтвердить отправку ответа в Telegram (%s).", type(exc).__name__)
             await self.feedback(msg, "⚠️")
             return
+        LOG.info("Ответ доставлен в исходный Telegram-диалог.")
         await self.feedback(msg, "✅")

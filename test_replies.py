@@ -42,6 +42,19 @@ class Replies(unittest.IsolatedAsyncioTestCase):
         a.add_reaction.assert_awaited_once_with("✅")
         b.add_reaction.assert_awaited_once_with("✅")
 
+    async def test_deselected_peer_cannot_receive_reply(self):
+        self.bot.allowed = lambda peer: peer != self.a
+        msg = self.msg()
+        await self.bot.on_message(msg)
+        self.tg.send_message.assert_not_awaited()
+        msg.add_reaction.assert_awaited_once_with("⚠️")
+
+    async def test_filter_change_during_validation_blocks_send(self):
+        allowed = iter([True, False])
+        self.bot.allowed = lambda _peer: next(allowed)
+        await self.bot.on_message(self.msg())
+        self.tg.send_message.assert_not_awaited()
+
     async def test_fail_closed(self):
         for msg in (self.msg(author=S(id=888, bot=False)), self.msg(guild=S(id=1)),
                     self.msg(type=discord.MessageType.default), self.msg(reference=None),

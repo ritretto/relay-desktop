@@ -58,3 +58,17 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                     e.get_sender.assert_not_awaited()
                     e.download_media.assert_not_awaited()
             send.assert_awaited_once()
+
+class FilterDuringDelivery(unittest.IsolatedAsyncioTestCase):
+    async def test_deselection_after_initial_check_prevents_delivery(self):
+        import bridge
+        now=datetime.now(timezone.utc)
+        ds=S(send=AsyncMock())
+        event=S(chat_id=22,sender_id=22,is_private=True,raw_text="mock",
+                message=S(id=1,date=now,media=None,file=None),
+                get_chat=AsyncMock(return_value=S(first_name="Demo")),
+                get_sender=AsyncMock(return_value=S(first_name="Demo")),
+                download_media=AsyncMock())
+        allowed=iter([True,False])
+        self.assertFalse(await bridge.relay(event,ds,set(),now,select_chat=lambda *_:next(allowed)))
+        ds.send.assert_not_awaited()
