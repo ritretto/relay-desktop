@@ -1,0 +1,46 @@
+name: Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt pyinstaller==6.22.3
+      - run: python -m unittest discover -v
+      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name Relay --collect-submodules telethon --collect-submodules discord --hidden-import chat_rules --hidden-import reply_bridge relay_app.pyw
+      - run: |
+          $process = Start-Process -FilePath dist/Relay.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          Compress-Archive -LiteralPath @('dist/Relay.exe','README.ru.md') -DestinationPath Relay-Windows.zip
+          Get-FileHash -Path Relay-Windows.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  Relay-Windows.zip" } | Set-Content -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Relay-Windows
+          path: |
+            Relay-Windows.zip
+            SHA256SUMS.txt
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Relay-Windows
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.1.0 --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Preview already published"; exit 0 }
+          gh release create v0.1.0 Relay-Windows.zip SHA256SUMS.txt --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --title "Relay v0.1.0 - Windows preview" --notes "Download and extract Relay-Windows.zip, then open Relay.exe. No Python or terminal required. Unsigned preview build; verify the checksum. Automated tests and offline executable self-test passed; live Telegram/Discord accounts have not been tested with this GUI."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

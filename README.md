@@ -2,7 +2,7 @@
 A Windows GUI for a personal Telegram-to-Discord bridge. No terminal required for the built executable.
 
 ## Quick start
-1. Download Relay.exe from a release (once a build is published).
+1. Download and extract Relay-Windows.zip from [Releases](https://github.com/ritretto/relay-desktop/releases), then open Relay.exe.
 2. Create Telegram API credentials at https://my.telegram.org/apps and a Discord application/bot at https://discord.com/developers/applications. Invite the bot to a small private server you share with it, and allow direct messages from server members.
 3. In Discord enable Developer Mode, copy your own User ID, and paste your bot token, User ID, Telegram API ID and hash into the Connection tab.
 4. Choose Save, then Sign into Telegram. Enter your own Telegram phone, login code and 2FA password in the local app prompts only.
@@ -20,3 +20,5 @@ No live account test is performed by the build workflow. Development uses unit t
 
 
 [Russian instructions](README.ru.md).
+
+Windows preview: the source and executable are experimental. The desktop interface has been tested offline, but the end-to-end GUI login and delivery flow has not yet been verified against live accounts.

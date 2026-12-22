@@ -1,0 +1,10 @@
+config.toml
+config.tmp
+*.session*
+*.sqlite3*
+*.log
+.venv/
+__pycache__/
+build/
+dist/
+*.spec
