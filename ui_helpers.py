@@ -30,6 +30,8 @@ def friendly_error(exc):
         return "Не удалось подключиться. Проверь интернет, доступ к Telegram и Discord и попробуй ещё раз."
     if name=="OperationalError":
         return "Локальная база недоступна. Закрой другие копии Relay и попробуй ещё раз."
+    if name=="TelegramNotAuthorized":
+        return "Сессия Telegram не авторизована. Нажми «Войти в Telegram» и синхронизируй чаты."
     if name=="BridgeError":
         return "Не удалось запустить мост. Проверь сохранённые ключи, вход Telegram и личку Discord."
     return "Операция не выполнена. Проверь параметры подключения и попробуй снова. Код: "+name

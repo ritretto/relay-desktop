@@ -101,7 +101,8 @@ class App:
         for value,text in [("only","Только выбранные"),("all","Все лички")]:
             tk.Radiobutton(line,text=text,value=value,variable=self.mode,command=self.changed,bg=PANEL,fg=INK,selectcolor=BG,activebackground=PANEL,activeforeground=BLUE,font=("Segoe UI",10)).pack(side="left",padx=(0,15))
         self.reload_btn=self.button(line,"Синхронизация",self.sync_action);self.reload_btn.pack(side="right")
-        search=tk.Entry(chats,textvariable=self.search,bg=BG,fg=INK,insertbackground=INK,relief="flat",font=("Segoe UI",11)); search.pack(fill="x",padx=22,pady=8,ipady=7); self.search.trace_add("write",lambda *_:self.render_rows())
+        self.label(chats,"Поиск по имени, @username или ID",fg=MUTED,font=("Segoe UI",9)).pack(anchor="w",padx=22,pady=(7,0))
+        search=tk.Entry(chats,textvariable=self.search,bg=BG,fg=INK,insertbackground=INK,relief="flat",font=("Segoe UI",11)); search.pack(fill="x",padx=22,pady=(3,8),ipady=7); self.search.trace_add("write",lambda *_:self.render_rows())
         body=self.frame(chats); body.pack(fill="both",expand=True,padx=22)
         self.tree=ttk.Treeview(body,columns=("check","name","handle"),show="headings",selectmode="browse")
         for col,name,width in [("check","Вкл.",65),("name","Контакт",260),("handle","Имя / ID",175)]: self.tree.heading(col,text=name); self.tree.column(col,width=width,anchor="center" if col=="check" else "w",stretch=col!="check")
@@ -190,9 +191,10 @@ class App:
         self.logout_btn.configure(state="normal" if not busy and self.active is not None else "disabled")
         self.apply_btn.configure(state="normal" if self.active is not None and (not busy or self.kind=="bridge") else "disabled")
         self.reload_btn.configure(state="normal" if not busy or self.kind=="bridge" else "disabled")
-        self.start_btn.configure(state="normal" if not busy and self.active is not None else "disabled")
+        self.start_btn.configure(state="normal" if not busy and self.active is not None and not self.dirty and (self.mode.get()=="all" or bool(self.chosen)) else "disabled")
         if self.active is None:self.onboarding.set("1. Сохрани ключи  ·  2. Войди в Telegram  ·  3. Выбери чаты")
         elif self.dirty:self.onboarding.set("3. Сохрани изменения фильтра перед запуском")
+        elif self.mode.get()=="only" and not self.chosen:self.onboarding.set("3. Выбери хотя бы одну личку и сохрани фильтр")
         else:self.onboarding.set("Готово к запуску · "+("все лички" if self.mode.get()=="all" else str(len(self.chosen))+" выбранных чатов"))
     def run(self,kind,func):
         if self.thread is not None:return
@@ -320,7 +322,11 @@ class App:
         for peer,name,handle in self.rows:
             if q and q not in f"{name} {handle} {peer}".casefold():continue
             self.tree.insert("", "end",iid=str(peer),values=("✓" if self.mode.get()=="all" or peer in self.chosen else "○",name,"@"+handle if handle else peer))
-        self.chat_status.set(str(len(self.chosen))+" выбрано"+(" • не сохранено" if self.dirty else "") if self.active else "Сначала войди в Telegram.")
+        if self.active is None:caption="Сначала войди в Telegram."
+        elif not self.rows:caption="Список пуст. Нажми «Синхронизация»."
+        elif self.mode.get()=="all":caption="Все лички, включая новые"
+        else:caption=f"{len(self.chosen)} из {len(self.rows)} выбрано"
+        self.chat_status.set(caption+(" • не сохранено" if self.dirty else ""))
     def changed(self):self.dirty=True;self.render_rows();self.update_controls()
     def click(self,event):
         if self.tree.identify_column(event.x)=="#1":self.toggle(self.tree.identify_row(event.y))
@@ -389,7 +395,9 @@ def main():
             rules=ChatRules(DATA/"chat-selection.sqlite3")
             try:
                 rules.bind(100);rules.catalog(100,[(101,"Demo A","demo_a"),(102,"Demo B","demo_b")]);assert not rules.permissions(100,101)
-                app.refresh();app.toggle("101");app.apply()
+                app.refresh();assert str(app.start_btn["state"])=="disabled"
+                app.toggle("101");assert str(app.start_btn["state"])=="disabled"
+                app.apply();assert str(app.start_btn["state"])=="normal"
                 assert rules.permissions(100,101) and not rules.permissions(100,102)
             finally:rules.close()
             root.destroy()

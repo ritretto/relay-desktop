@@ -22,6 +22,10 @@ class BridgeError(Exception):
     pass
 
 
+class TelegramNotAuthorized(BridgeError):
+    pass
+
+
 class TransientBridgeError(BridgeError):
     pass
 
@@ -29,7 +33,8 @@ class TransientBridgeError(BridgeError):
 class DiscordError(BridgeError):
     def __init__(self, status, code):
         self.status = status
-        self.code = code
+        self.code = code if type(code) is int else None
+        code = self.code if self.code is not None else '?'
         message = f"Discord HTTP {status} (код {code})."
         if status == 401:
             message += " Проверь токен бота в config.toml."
@@ -325,7 +330,7 @@ async def main(test):
         try:
             await client.connect()
             if not await client.is_user_authorized():
-                raise BridgeError('Please sign into Telegram in Relay first.')
+                raise TelegramNotAuthorized('Please sign into Telegram in Relay first.')
             rules = ChatRules(ROOT / "chat-selection.sqlite3")
             account = (await client.get_me()).id
             rules.bind(account)

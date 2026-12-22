@@ -18,8 +18,15 @@ jobs:
       - run: python tools/make_icon.py relay.ico
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name Relay --icon relay.ico --collect-submodules telethon --collect-submodules discord --hidden-import chat_rules --hidden-import reply_bridge relay_app.pyw
       - run: |
-          $process = Start-Process -FilePath dist/Relay.exe -ArgumentList '--self-test' -Wait -PassThru
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          $oldPath = $env:Path
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PYTHONHOME = $null
+          $env:PYTHONPATH = $null
+          try {
+            $process = Start-Process -FilePath dist/Relay.exe -ArgumentList '--self-test' -PassThru
+            if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Portable self-test timed out' }
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          } finally { $env:Path = $oldPath }
           Compress-Archive -LiteralPath @('dist/Relay.exe','README.ru.md') -DestinationPath Relay-Windows.zip
       - name: Build and smoke-test the installer
         run: |
@@ -31,8 +38,15 @@ jobs:
           $location = Join-Path $env:RUNNER_TEMP "relay-install-test"
           $setup = Start-Process -FilePath ./Relay-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$location`"" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { exit $setup.ExitCode }
-          $app = Start-Process -FilePath (Join-Path $location "Relay.exe") -ArgumentList "--self-test" -Wait -PassThru
-          if ($app.ExitCode -ne 0) { exit $app.ExitCode }
+          $oldPath = $env:Path
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PYTHONHOME = $null
+          $env:PYTHONPATH = $null
+          try {
+            $app = Start-Process -FilePath (Join-Path $location "Relay.exe") -ArgumentList "--self-test" -PassThru
+            if (-not $app.WaitForExit(60000)) { $app.Kill(); throw "Installed self-test timed out" }
+            if ($app.ExitCode -ne 0) { exit $app.ExitCode }
+          } finally { $env:Path = $oldPath }
           $uninstall = Start-Process -FilePath (Join-Path $location "unins000.exe") -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
           if ($uninstall.ExitCode -ne 0) { exit $uninstall.ExitCode }
           if (Test-Path (Join-Path $location "Relay.exe")) { throw "Uninstall left program executable" }

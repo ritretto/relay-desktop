@@ -5,7 +5,7 @@ Automated checks run with fictional data. They do not log into real Telegram or 
 ## Distribution
 - [x] Source is public and excludes credentials, sessions, logs and contact databases.
 - [x] Reproducible Windows CI build, executable smoke check, checksum.
-- [ ] Verify downloaded installer and portable archive on a clean Windows 10/11 account without Python (CI tests install/uninstall on a Windows runner).
+- [ ] Verify downloaded installer and portable archive on a clean Windows 10/11 account without Python (CI tests installation, uninstallation and the executable with Python removed from PATH on a Windows runner).
 
 ## Functional live test (owner + consenting test contacts)
 1. Start from a new Relay data directory. Enter your own Telegram API ID/hash and Discord bot token/user ID. Test Discord DM and verify the test appears in the intended account, without channel messages.
