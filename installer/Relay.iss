@@ -1,5 +1,5 @@
 ; Relay per-user Windows installer; does not collect credentials or start forwarding.
-#define AppVersion "0.3.0"
+#define AppVersion "0.4.0"
 [Setup]
 AppId={{D36CB002-0D6A-43C2-B239-500C337F59EA}
 AppName=Relay
@@ -18,7 +18,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
-VersionInfoVersion=0.3.0.0
+VersionInfoVersion=0.4.0.0
 UninstallDisplayName=Relay
 AppPublisherURL=https://github.com/ritretto/relay-desktop
 AppSupportURL=https://github.com/ritretto/relay-desktop/issues
@@ -33,10 +33,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "..\dist\Relay.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.ru.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Relay"; Filename: "{app}\Relay.exe"
+Name: "{group}\Relay (offline demo)"; Filename: "{app}\Relay.exe"; Parameters: "--demo --lang=en"
 Name: "{autodesktop}\Relay"; Filename: "{app}\Relay.exe"; Tasks: desktopicon
 
 [Run]
