@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.1 — Windows keyboard hotfix
+
+- Ctrl+C, Ctrl+V, Ctrl+X and Ctrl+A use physical Windows virtual-key codes with Cyrillic keysym fallback, including the account fields, search, log and login dialogs.
+- Added shortcut tests and an executable selection self-check.
+
+
 ## v0.4.0 — portfolio and usability preview
 
 - Russian and English interface, including status, errors and activity log; local language choice.
