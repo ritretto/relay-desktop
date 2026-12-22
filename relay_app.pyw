@@ -33,7 +33,7 @@ class App:
         self.root=root; self.events=queue.Queue(); self.thread=None; self.loop=None; self.task=None
         self.kind=None; self.active=None; self.chosen=set(); self.rows=[]; self.dirty=False; self.ready=False; self.closing=False; self.stop_requested=threading.Event()
         self.mode=tk.StringVar(value="only"); self.search=tk.StringVar(); self.state=tk.StringVar(value="Остановлен")
-        self.onboarding=tk.StringVar(value=""); self.show_secrets=tk.BooleanVar(value=False); self.startup=tk.BooleanVar(value=False); self.auto_forward=tk.BooleanVar(value=False)
+        self.onboarding=tk.StringVar(value=""); self.show_secrets=tk.BooleanVar(value=False); self.startup=tk.BooleanVar(value=False); self.auto_forward=tk.BooleanVar(value=False); self.startup_hint=tk.StringVar(value="")
         self.vars={k:tk.StringVar() for k in ("api_id","api_hash","token","user_id")}
         DATA.mkdir(parents=True, exist_ok=True); bridge.ROOT=DATA
         bridge.CONFIG_LOADER=lambda:load_text(DATA)
@@ -114,9 +114,11 @@ class App:
         tk.Checkbutton(settings,text="Открывать Relay при входе в Windows",variable=self.startup,command=self.save_startup,bg=PANEL,fg=INK,selectcolor=BG,activebackground=PANEL,activeforeground=BLUE,font=("Segoe UI",11)).pack(anchor="w",padx=22,pady=6)
         tk.Checkbutton(settings,text="Также автоматически включать выбранные чаты",variable=self.auto_forward,command=self.save_auto_forward,bg=PANEL,fg=INK,selectcolor=BG,activebackground=PANEL,activeforeground=BLUE,font=("Segoe UI",11)).pack(anchor="w",padx=22,pady=(0,6))
         self.label(settings,"Автоматическая пересылка действует только для сохранённых выбранных чатов; режим «Все лички» всегда запускается вручную.",fg=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=22)
+        self.label(settings,textvariable=self.startup_hint,fg=BLUE,wraplength=700,justify="left").pack(anchor="w",padx=22)
         storage=self.frame(settings);storage.pack(fill="x",padx=22,pady=15)
         self.button(storage,"Открыть папку данных",lambda:os.startfile(str(DATA))).pack(side="left")
         self.button(storage,"Очистить сохранённые ключи",self.clear_credentials).pack(side="left",padx=8)
+        self.button(storage,"Сбросить локальную сессию",self.forget_local).pack(side="left")
         self.label(settings,"Ключи шифруются Windows DPAPI; файл Telegram-сессии и база чатов локальны, но не зашифрованы Relay. Не передавай папку данных другим.",fg=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=22)
         self.label(settings,"Relay v0.3 · предварительная версия",fg=BLUE,font=("Segoe UI",12,"bold")).pack(anchor="w",padx=22,pady=(20,4))
         links=self.frame(settings);links.pack(fill="x",padx=22)
@@ -143,7 +145,9 @@ class App:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
                 command=winreg.QueryValueEx(k,"RelayDesktop")[0]
                 self.startup.set(bool(command));self.auto_forward.set("--autostart" in command)
-        except OSError:self.startup.set(False);self.auto_forward.set(False)
+                expected=startup_command(sys.executable,Path(__file__),getattr(sys,"frozen",False),self.auto_forward.get())
+                self.startup_hint.set("Автозапуск связан с другой копией Relay. Выключи и включи его заново после обновления." if command and command!=expected else "")
+        except OSError:self.startup.set(False);self.auto_forward.set(False);self.startup_hint.set("")
     def save_startup(self):
         if sys.platform!="win32":self.startup.set(False);return
         import winreg
@@ -160,7 +164,7 @@ class App:
         self.read_startup()
     def save_auto_forward(self):
         if self.auto_forward.get():
-            if self.thread or self.active is None or self.dirty or self.mode.get()!='only' or not self.chosen:
+            if self.thread or self.active is None or self.dirty or self.mode.get()!='only' or not self.chosen or not (DATA/CREDENTIAL_FILE).exists():
                 self.auto_forward.set(False);messagebox.showinfo('Relay','Останови мост, войди в Telegram и сохрани хотя бы один выбранный чат.');return
             if not messagebox.askyesno('Relay','При входе в Windows Relay автоматически начнёт пересылку сохранённых выбранных чатов. Включить?'):
                 self.auto_forward.set(False);return
@@ -184,7 +188,8 @@ class App:
         self.stop_btn.configure(state="normal" if busy and self.kind in ("bridge","login","test") else "disabled")
         self.stop_btn.configure(text="■  Остановить" if self.kind=="bridge" else "■  Отменить")
         self.logout_btn.configure(state="normal" if not busy and self.active is not None else "disabled")
-        self.apply_btn.configure(state="normal" if self.active is not None else "disabled")
+        self.apply_btn.configure(state="normal" if self.active is not None and (not busy or self.kind=="bridge") else "disabled")
+        self.reload_btn.configure(state="normal" if not busy or self.kind=="bridge" else "disabled")
         self.start_btn.configure(state="normal" if not busy and self.active is not None else "disabled")
         if self.active is None:self.onboarding.set("1. Сохрани ключи  ·  2. Войди в Telegram  ·  3. Выбери чаты")
         elif self.dirty:self.onboarding.set("3. Сохрани изменения фильтра перед запуском")
@@ -252,7 +257,7 @@ class App:
         else:messagebox.showinfo("Relay","Сначала войди в Telegram на вкладке «Подключение».")
     def logout(self):
         if not messagebox.askyesno("Relay","Завершить сеанс Telegram только у этого приложения и очистить локальный список чатов?"):return
-        if self.save(True):self.run("logout",self.logout_flow)
+        self.run("logout",self.logout_flow)
     async def logout_flow(self):
         _,_,tg=bridge.parse_config(False)
         client=TelegramClient(str(DATA/"telegram"),tg["api_id"],tg["api_hash"],timeout=15,connection_retries=1,flood_sleep_threshold=0)
@@ -261,9 +266,19 @@ class App:
             if await client.is_user_authorized() and not await asyncio.wait_for(client.log_out(),timeout=40):
                 raise RuntimeError("Logout not confirmed")
         finally:await client.disconnect()
-        for fname in ("telegram.session","telegram.session-journal","telegram.session-wal","telegram.session-shm","chat-selection.sqlite3","reply-routes.sqlite3"):
-            (DATA/fname).unlink(missing_ok=True)
+        self.delete_session_files()
         self.events.put(("log","Локальная сессия и список чатов очищены."))
+    @staticmethod
+    def delete_session_files():
+        for name in ("telegram.session","chat-selection.sqlite3","reply-routes.sqlite3"):
+            for suffix in ("","-journal","-wal","-shm"):(DATA/(name+suffix)).unlink(missing_ok=True)
+    def forget_local(self):
+        if self.thread:
+            messagebox.showinfo("Relay","Сначала останови мост.");return
+        if not messagebox.askyesno("Relay","Удалить локальную Telegram-сессию и список чатов? Это не отзывает сеанс в Telegram: если выйти через Relay не получилось, отзови его вручную в Telegram → Устройства."):return
+        try:
+            self.delete_session_files();self.dirty=False;self.refresh();self.auto_forward.set(False);self.save_startup();self.append("Локальная сессия удалена. Теперь можно войти заново.")
+        except OSError:messagebox.showerror("Relay","Не удалось удалить сессию. Закрой другие копии Relay.")
     def start_automatically(self):
         if self.active is None or self.mode.get()!="only" or not self.chosen or not (DATA/CREDENTIAL_FILE).exists():
             self.append("Автозапуск пропущен: нет сохранённых выбранных чатов или защищённых ключей.");return
@@ -351,7 +366,7 @@ class App:
     def close(self):
         if self.thread:
             if self.kind=="bridge":
-                if messagebox.askyesno("Relay","Остановить мост и закрыть Relay?"):self.closing=True;self.stop()
+                if messagebox.askyesno("Relay","Остановить мост и закрыть Relay?"+(" Несохранённый фильтр будет потерян." if self.dirty else "")):self.closing=True;self.stop()
             else:messagebox.showinfo("Relay","Дождись завершения текущей операции.")
             return
         if self.dirty and not messagebox.askyesno("Relay","Закрыть без сохранения фильтра?"):return
@@ -366,6 +381,17 @@ def main():
             root=tk.Tk();root.withdraw()
             app=App(root);root.update_idletasks()
             assert app.active is None and app.mode.get()=="only"
+            mock_cfg=config_text("123","a"*32,"x"*30,"123456789012345678")
+            assert not save_text(DATA,mock_cfg)
+            assert load_text(DATA)==mock_cfg and not (DATA/"config.toml").exists()
+            token,account,tg=bridge.parse_config(False)
+            assert token=="x"*30 and tg["api_id"]==123
+            rules=ChatRules(DATA/"chat-selection.sqlite3")
+            try:
+                rules.bind(100);rules.catalog(100,[(101,"Demo A","demo_a"),(102,"Demo B","demo_b")]);assert not rules.permissions(100,101)
+                app.refresh();app.toggle("101");app.apply()
+                assert rules.permissions(100,101) and not rules.permissions(100,102)
+            finally:rules.close()
             root.destroy()
         return
     import msvcrt

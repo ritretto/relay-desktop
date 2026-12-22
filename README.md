@@ -57,3 +57,5 @@ The [Windows workflow](.github/workflows/windows.yml) builds the EXE using PyIns
 The separate [HTML design concept](demo/index.html) uses fictional data and simulated controls only; it is not a screenshot of the Windows program or a live connection.
 
 Before upgrading, stop and close Relay. Your saved configuration remains in the local data directory; save credentials once in v0.3 to migrate encrypted storage. Before uninstalling, log out of Telegram in Relay if you want to revoke the session. Uninstall removes application files, not account data. See the [full acceptance checklist](docs/acceptance.md).
+
+If Telegram logout fails, revoke the Relay session in Telegram's Devices settings, then use Relay's local session reset. Local reset alone does not revoke a server-side session.
