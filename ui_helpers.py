@@ -1,4 +1,5 @@
 """Pure UI helpers: no credentials, network, or account access."""
+from localization import tr as _
 from pathlib import Path
 import subprocess
 
@@ -7,34 +8,36 @@ def friendly_error(exc):
     name=type(exc).__name__
     status=getattr(exc,"status",None)
     if status == 401:
-        return "Discord отклонил токен бота. Проверь токен в Developer Portal."
+        return _("Discord отклонил токен бота. Проверь токен в Developer Portal.")
     if getattr(exc,"code",None)==50007:
-        return "Discord не может отправить тебе личное сообщение. Проверь общий сервер с ботом и настройки приватности."
+        return _("Discord не может отправить тебе личное сообщение. Проверь общий сервер с ботом и настройки приватности.")
     if status == 403:
-        return "Discord запретил доступ. Проверь общий сервер, разрешения и возможность отправлять личные сообщения."
+        return _("Discord запретил доступ. Проверь общий сервер, разрешения и возможность отправлять личные сообщения.")
     if status == 429:
-        return "Лимит запросов Discord. Подожди и попробуй ещё раз."
+        return _("Лимит запросов Discord. Подожди и попробуй ещё раз.")
     if name in {"PhoneNumberInvalidError","PhoneNumberBannedError"}:
-        return "Telegram не принял номер телефона. Проверь номер и код страны."
+        return _("Telegram не принял номер телефона. Проверь номер и код страны.")
     if name in {"PhoneCodeInvalidError","PhoneCodeExpiredError","PhoneCodeEmptyError"}:
-        return "Код Telegram неверный или просрочен. Запусти вход заново."
+        return _("Код Telegram неверный или просрочен. Запусти вход заново.")
     if name in {"PasswordHashInvalidError","SessionPasswordNeededError"}:
-        return "Telegram не принял пароль двухэтапной проверки. Попробуй войти заново."
+        return _("Telegram не принял пароль двухэтапной проверки. Попробуй войти заново.")
     if name in {"ApiIdInvalidError","ApiIdPublishedFloodError"}:
-        return "Telegram не принял API ID или API Hash. Проверь ключи своего приложения."
+        return _("Telegram не принял API ID или API Hash. Проверь ключи своего приложения.")
     if name in {"FloodWaitError","FloodError"}:
-        return "Telegram ограничил частоту запросов. Не повторяй вход сразу; попробуй позже."
+        return _("Telegram ограничил частоту запросов. Не повторяй вход сразу; попробуй позже.")
     if name in {"AuthKeyDuplicatedError","AuthKeyUnregisteredError","SessionRevokedError","UnauthorizedError"}:
-        return "Сессия Telegram больше не действительна. Войди повторно и проверь устройства."
+        return _("Сессия Telegram больше не действительна. Войди повторно и проверь устройства.")
     if name in {"TimeoutError","ConnectTimeout","ReadTimeout","ConnectError","ConnectionError","OSError"}:
-        return "Не удалось подключиться. Проверь интернет, доступ к Telegram и Discord и попробуй ещё раз."
+        return _("Не удалось подключиться. Проверь интернет, доступ к Telegram и Discord и попробуй ещё раз.")
     if name=="OperationalError":
-        return "Локальная база недоступна. Закрой другие копии Relay и попробуй ещё раз."
+        return _("Локальная база недоступна. Закрой другие копии Relay и попробуй ещё раз.")
+    if name=="TelegramAccountMismatch":
+        return _("Сеанс Telegram не совпадает с выбранной учётной записью. Войди в Telegram заново в Relay.")
     if name=="TelegramNotAuthorized":
-        return "Сессия Telegram не авторизована. Нажми «Войти в Telegram» и синхронизируй чаты."
+        return _("Сессия Telegram не авторизована. Нажми «Войти в Telegram» и синхронизируй чаты.")
     if name=="BridgeError":
-        return "Не удалось запустить мост. Проверь сохранённые ключи, вход Telegram и личку Discord."
-    return "Операция не выполнена. Проверь параметры подключения и попробуй снова. Код: "+name
+        return _("Не удалось запустить мост. Проверь сохранённые ключи, вход Telegram и личку Discord.")
+    return _("Операция не выполнена. Проверь параметры подключения и попробуй снова. Код: ")+name
 
 def startup_command(executable,script,frozen,auto=False):
     if frozen:args=[str(executable)]
