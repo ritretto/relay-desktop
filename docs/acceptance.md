@@ -18,3 +18,9 @@ Automated checks run with fictional data. They do not log into real Telegram or 
 8. Log out from Relay. Confirm its Telegram session is revoked, local chat/routing catalogs removed and no forwarding runs after restart.
 
 Pass only when the actual received messages and route targets are independently verified. Do not include chat text or tokens in a public report. Record app version, time, expected/observed result and sanitized error description. A failed test is a blocker for declaring a stable release.
+
+## Offline usability checks (v0.4)
+
+- Open Offline demo. Confirm it uses fictional contacts only, the real connection and settings tabs are disabled, and the simulated Start/Stop and filter work.
+- In the real Settings tab change language, restart, verify translated labels, error messages, and the status log; switch back if desired.
+- When running on real accounts, verify status independently reports active forwarding and connected Discord replies. Simulate a brief Discord interruption and verify reply status recovers or warns without claiming all features are connected.
