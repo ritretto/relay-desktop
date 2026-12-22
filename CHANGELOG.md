@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.0 — portfolio and usability preview
+
+- Russian and English interface, including status, errors and activity log; local language choice.
+- Offline demonstration with fictional contacts and simulated activity, separate temporary storage and disabled network controls.
+- Separate Discord reply-connection state; forwarding stops on Telegram account mismatch.
+- Scrollable connection and settings pages; both-language guides in Windows packages.
+- Added localization, account mismatch and offline demo self-checks.
+
 ## 0.3.0 — Windows preview
 - Per-user Windows installer plus portable ZIP, install/launch/uninstall CI smoke checks.
 - Current-user DPAPI credential encryption and verified migration from previous plaintext configuration.
