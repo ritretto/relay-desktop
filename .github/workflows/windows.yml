@@ -2,7 +2,7 @@ name: Windows build
 on:
   workflow_dispatch:
   push:
-    branches: [main, quality-v0.4.1]
+    branches: [main, quality-v0.4.2]
 permissions:
   contents: read
 jobs:
@@ -73,7 +73,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.4.1 --repo "$env:GITHUB_REPOSITORY" *> $null
+          gh release view v0.4.2 --repo "$env:GITHUB_REPOSITORY" *> $null
           if ($LASTEXITCODE -eq 0) { Write-Host "Preview already published"; exit 0 }
-          gh release create v0.4.1 Relay-Windows.zip Relay-Setup-x64.exe SHA256SUMS.txt --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --title "Relay v0.4.1 - Windows preview" --notes "Install via Relay-Setup-x64.exe or extract Relay-Windows.zip and open Relay.exe. No Python or terminal required. Fixes Windows editing shortcuts on Russian keyboard layouts. Russian and English interface and isolated offline demo. Unsigned preview build; verify the checksum. Automated tests and offline executable self-test passed; live Telegram/Discord accounts have not been tested with this GUI."
+          gh release create v0.4.2 Relay-Windows.zip Relay-Setup-x64.exe SHA256SUMS.txt --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --title "Relay v0.4.2 - Windows preview" --notes "Install via Relay-Setup-x64.exe or extract Relay-Windows.zip and open Relay.exe. No Python or terminal required. Moves Save filter above the chat list so it stays accessible on smaller windows. Includes the Windows keyboard shortcut fix. Russian and English interface and isolated offline demo. Unsigned preview build; verify the checksum. Automated tests and offline executable self-test passed; live Telegram/Discord accounts have not been tested with this GUI."
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
