@@ -42,7 +42,7 @@ class App:
         bridge.CONFIG_LOADER=lambda:load_text(DATA)
         self.load_problem=None
         if not self.demo:self.load_config()
-        root.title("Relay · Telegram × Discord · v0.4.1" + (" · DEMO" if demo else "")); root.geometry("1040x770"); root.minsize(820,620); root.configure(bg=BG)
+        root.title("Relay · Telegram × Discord · v0.4.2" + (" · DEMO" if demo else "")); root.geometry("1040x770"); root.minsize(820,620); root.configure(bg=BG)
         self.icon=make_icon(root); root.iconphoto(True,self.icon)
         style=ttk.Style(); style.theme_use("clam")
         style.configure("TNotebook",background=BG,borderwidth=0); style.configure("TNotebook.Tab",background=PANEL,foreground=MUTED,padding=(22,12),font=("Segoe UI",11,"bold"))
@@ -131,15 +131,17 @@ class App:
         line=self.frame(chats); line.pack(fill="x",padx=22)
         for value,text in [("only",_("Только выбранные")),("all",_("Все лички"))]:
             tk.Radiobutton(line,text=text,value=value,variable=self.mode,command=self.changed,bg=PANEL,fg=INK,selectcolor=BG,activebackground=PANEL,activeforeground=BLUE,font=("Segoe UI",10)).pack(side="left",padx=(0,15))
-        self.reload_btn=self.button(line,_("Синхронизация"),self.sync_action);self.reload_btn.pack(side="right")
+        self.apply_btn=self.button(line,_("Сохранить фильтр"),self.apply,True);self.apply_btn.pack(side="right")
+        self.reload_btn=self.button(line,_("Синхронизация"),self.sync_action);self.reload_btn.pack(side="right",padx=(0,8))
         self.label(chats,_("Поиск по имени, @username или ID"),fg=MUTED,font=("Segoe UI",9)).pack(anchor="w",padx=22,pady=(7,0))
         search=tk.Entry(chats,textvariable=self.search,bg=BG,fg=INK,insertbackground=INK,relief="flat",font=("Segoe UI",11)); search.pack(fill="x",padx=22,pady=(3,8),ipady=7); self.search.trace_add("write",lambda *_:self.render_rows())
-        body=self.frame(chats); body.pack(fill="both",expand=True,padx=22)
+        self.chat_status=tk.StringVar()
+        self.label(chats,textvariable=self.chat_status,fg=MUTED,font=("Segoe UI",10)).pack(anchor="w",padx=22,pady=(0,7))
+        body=self.frame(chats); body.pack(fill="both",expand=True,padx=22,pady=(0,12))
         self.tree=ttk.Treeview(body,columns=("check","name","handle"),show="headings",selectmode="browse")
         for col,name,width in [("check",_("Вкл."),65),("name",_("Контакт"),260),("handle",_("Имя / ID"),175)]: self.tree.heading(col,text=name); self.tree.column(col,width=width,anchor="center" if col=="check" else "w",stretch=col!="check")
         sb=ttk.Scrollbar(body,orient="vertical",command=self.tree.yview); self.tree.configure(yscrollcommand=sb.set); self.tree.pack(side="left",fill="both",expand=True); sb.pack(side="right",fill="y")
         self.tree.bind("<ButtonRelease-1>",self.click); self.tree.bind("<space>",lambda _:self.toggle(self.tree.selection()[0]) if self.tree.selection() else None)
-        foot=self.frame(chats); foot.pack(fill="x",padx=22,pady=12); self.chat_status=tk.StringVar(); self.label(foot,textvariable=self.chat_status,fg=MUTED).pack(side="left"); self.apply_btn=self.button(foot,_("Сохранить фильтр"),self.apply,True); self.apply_btn.pack(side="right")
         log_head=self.frame(logs); log_head.pack(fill="x",padx=22,pady=15); self.label(log_head,_("События приложения"),font=("Segoe UI",16,"bold")).pack(side="left"); self.button(log_head,_("Очистить"),self.clear_log).pack(side="right")
         self.logbox=tk.Text(logs,bg=BG,fg="#b9c7e2",font=("Consolas",11),wrap="word",relief="flat",state="disabled"); self.logbox.pack(fill="both",expand=True,padx=22,pady=(0,16))
         self.label(settings,_("Параметры приложения"),font=("Segoe UI",16,"bold")).pack(anchor="w",padx=22,pady=(15,7))
@@ -152,7 +154,7 @@ class App:
         self.button(storage,_("Очистить сохранённые ключи"),self.clear_credentials).pack(side="left",padx=8)
         self.button(storage,_("Сбросить локальную сессию"),self.forget_local).pack(side="left")
         self.label(settings,_("Ключи шифруются Windows DPAPI; файл Telegram-сессии и база чатов локальны, но не зашифрованы Relay. Не передавай папку данных другим."),fg=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=22)
-        self.label(settings,_("Relay v0.4.1 · предварительная версия"),fg=BLUE,font=("Segoe UI",12,"bold")).pack(anchor="w",padx=22,pady=(20,4))
+        self.label(settings,_("Relay v0.4.2 · предварительная версия"),fg=BLUE,font=("Segoe UI",12,"bold")).pack(anchor="w",padx=22,pady=(20,4))
         links=self.frame(settings);links.pack(fill="x",padx=22)
         self.button(links,_("GitHub / обновления"),lambda:webbrowser.open("https://github.com/ritretto/relay-desktop/releases")).pack(side="left")
         self.button(links,_("Инструкция"),lambda:webbrowser.open("https://github.com/ritretto/relay-desktop/blob/main/"+("README.md" if self.language=="en" else "README.ru.md"))).pack(side="left",padx=9)
@@ -456,6 +458,24 @@ class App:
         if self.dirty and not messagebox.askyesno("Relay",_("Закрыть без сохранения фильтра?")):return
         self.root.destroy()
 
+def check_filter_button_visible(root, app):
+    """Regression: the filter action must remain visible at minimum window size."""
+    root.geometry("820x620")
+    app.tabs.select(1)
+    root.deiconify()
+    root.update_idletasks()
+    root.update()
+    btn=app.apply_btn
+    assert btn.winfo_ismapped(), "Save filter is not mapped"
+    x=btn.winfo_rootx()-root.winfo_rootx()
+    y=btn.winfo_rooty()-root.winfo_rooty()
+    assert x>=0 and y>=0
+    assert x+btn.winfo_width()<=root.winfo_width()
+    assert y+btn.winfo_height()<=root.winfo_height()
+    assert btn.winfo_rooty()+btn.winfo_height()<=app.tree.winfo_rooty()
+    root.withdraw()
+
+
 def main():
     global DATA
     if "--demo" in sys.argv:
@@ -485,6 +505,7 @@ def main():
                 app.toggle("101");assert str(app.start_btn["state"])=="disabled"
                 app.apply();assert str(app.start_btn["state"])=="normal"
                 assert rules.permissions(100,101) and not rules.permissions(100,102)
+                check_filter_button_visible(root,app)
             finally:rules.close()
             root.destroy()
         with tempfile.TemporaryDirectory() as tmp:
@@ -498,6 +519,7 @@ def main():
             demo.start();assert demo.demo_running and "DEMO" in demo.state.get()
             demo.stop();assert not demo.demo_running
             assert str(demo.start_btn["text"])=="▶  Start"
+            check_filter_button_visible(root,demo)
             from types import SimpleNamespace
             probe=tk.Entry(root);probe.insert(0,"example")
             assert root.bind_class("Entry","<Control-KeyPress>")
