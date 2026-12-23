@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.2 — filter layout hotfix
+
+- Move Save filter above the chat list; selection status appears above the table, so the list can shrink without hiding critical controls.
+- Add packaged GUI geometry regressions at minimum window size in both Russian and English.
+
+
 ## v0.4.1 — Windows keyboard hotfix
 
 - Ctrl+C, Ctrl+V, Ctrl+X and Ctrl+A use physical Windows virtual-key codes with Cyrillic keysym fallback, including the account fields, search, log and login dialogs.
